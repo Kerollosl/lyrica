@@ -1,0 +1,14 @@
+# Weekly, grouped: one PR per ecosystem for minor/patch updates, majors grouped separately.
+version: 2
+updates:
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    open-pull-requests-limit: 5
+    groups:
+      github-actions-minor-patch:
+        update-types: ["minor", "patch"]
+      github-actions-major:
+        update-types: ["major"]
