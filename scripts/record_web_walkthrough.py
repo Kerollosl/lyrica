@@ -77,7 +77,7 @@ def record_scene(browser, scratch, base_url, phone):
     )
     page = context.new_page()
     started = time.monotonic()
-    entries = [(0, "Search songs and read their lyrics alongside a translation.")]
+    entries = [(0, "Read any song next to its translation.")]
     errors = []
     page.on("pageerror", lambda error: errors.append(str(error)))
     # Avoid fetching or recording commercial lyrics. This is an interface demo,
@@ -87,7 +87,7 @@ def record_scene(browser, scratch, base_url, phone):
     try:
         page.goto(base_url.rstrip("/") + "/")
         page.wait_for_load_state("networkidle")
-        expect(page.get_by_role("heading", name="Lyrics, translated", exact=True)).to_be_visible()
+        expect(page.get_by_role("heading", name="Read songs in")).to_be_visible()
         page.evaluate("document.fonts.ready")
         def caption(text, hold=1600):
             entries.append((time.monotonic() - started, text))
@@ -104,9 +104,9 @@ def record_scene(browser, scratch, base_url, phone):
         def options():
             details = page.locator("details.reader-options")
             if details.get_attribute("open") is None:
-                click(page.get_by_label("Reader options"), 250)
+                click(page.locator(".reader-options > summary"), 250)
 
-        caption("Search by song, artist, or album. Apple Music song links work too.", 2100)
+        caption("Pick the language you read in, then search for a song or artist.", 2100)
         click(page.get_by_role("button", name="Open example"))
         expect(page.get_by_text("I open the window to the day", exact=True)).to_be_visible()
         if phone:
@@ -122,22 +122,17 @@ def record_scene(browser, scratch, base_url, phone):
             page.wait_for_timeout(500)
             page.locator("#target-language").select_option("en")
             click(page.get_by_role("button", name="Favorite", exact=True))
-            expect(page.locator("dialog")).to_be_visible()
-            caption("A favorite can be a bookmark. Saving permitted lyrics offline is optional.", 2600)
-            click(page.get_by_role("button", name="Save permitted lyrics", exact=True))
-            expect(page.locator("dialog")).not_to_be_visible()
-            click(page.locator('[data-action="back"]'))
-            click(page.locator('[data-nav="library"]'))
-            click(page.get_by_role("button", name="Favorites", exact=True))
+            caption("One tap on the heart keeps a song as a favorite.", 2200)
+            click(page.locator(".back-button"))
             expect(page.locator('[data-action="open-library"]')).to_have_count(1)
-            caption("Saved favorites stay in your library. Offline labels identify stored content.", 2400)
+            caption("Everything you open is on the home screen, under the search.", 2600)
             click(page.locator('[data-nav="settings"]'))
             page.locator("#theme").select_option("dark")
-            caption("Choose a default language, text size, appearance, and local storage.", 2500)
-            click(page.locator('[data-nav="library"]'))
+            caption("Settings hold appearance, text size, and reading offline.", 2500)
+            click(page.locator(".back-button"))
             click(page.locator('[data-action="open-library"]'))
             expect(page.get_by_text("I open the window to the day", exact=True)).to_be_visible()
-            caption("Reopen the saved original and its available translations in dark appearance.", 2300)
+            caption("The same song in dark appearance.", 2300)
             minimum = 40
             remaining = minimum - (time.monotonic() - started)
             if remaining > 2:
@@ -154,19 +149,20 @@ def record_scene(browser, scratch, base_url, phone):
             options()
             click(page.get_by_role("button", name="Larger lyrics", exact=True), 250)
             click(page.get_by_role("button", name="Larger lyrics", exact=True), 250)
-            caption("Options adjust text size and layout, hide translations, and copy or share.", 2000)
+            caption("Options change the text size, hide the translation, and copy or share.", 2000)
             click(page.locator('[data-action="layout"]'))
             page.keyboard.press("Escape")
             expect(page.locator(".bilingual-panel")).to_have_class("bilingual-panel stacked")
-            caption("Switch to a stacked layout whenever it feels more comfortable.", 2200)
+            caption("Show the translation under each line whenever that feels more comfortable.", 2200)
             options()
             click(page.locator('[data-action="layout"]'))
             page.keyboard.press("Escape")
+            click(page.locator(".back-button"))
             click(page.locator('[data-nav="settings"]'))
             page.locator("#theme").select_option("dark")
             caption("System fonts, clear controls, and light or dark appearance.", 2000)
-            click(page.locator('[data-nav="search"]'))
-            click(page.get_by_role("button", name="Open example"))
+            click(page.locator(".back-button"))
+            click(page.locator('[data-action="open-library"]'))
             caption("Original fictional demo lyrics with included translations. Live translation depends on browser support.", 3200)
             minimum = 34
         remaining = minimum - (time.monotonic() - started)

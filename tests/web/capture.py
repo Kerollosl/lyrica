@@ -43,9 +43,10 @@ def capture(args):
                     visit(page)
                     set_theme(page, theme)
                     navigate(page, "home")
-                    save_permitted_demo(page)
 
                     def take(view):
+                        # Let a passing message leave, so it never covers the screen.
+                        expect(page.locator("#toast.visible")).to_have_count(0, timeout=10000)
                         assert_no_overflow(page, f"{view} {theme} {width}")
                         name = f"{view}-{theme}-{width}.png"
                         screenshot(page, output, name)

@@ -21,13 +21,13 @@ Run on an iPhone with iOS 18 or later. This is a manual release checklist, not a
 - Use an available Arabic language pair. Confirm original/translation directions are independent and structural columns do not reverse unexpectedly.
 - Test the smallest supported iPhone width, landscape, the largest Accessibility text size, VoiceOver, Increase Contrast, Reduce Motion, light mode, and dark mode.
 
-## Library and local data
+## Your songs and local data
 
 - Before storage opt-in, read a song and favorite it; confirm metadata persists without a lyric copy.
 - Opt in only for permitted material. Save and translate a song; relaunch in airplane mode and verify cached originals and translations open.
 - Switch to a cached target offline; confirm it appears immediately. Switch to an uncached target and verify the model/download limitation is clear.
-- Search library history and favorites. Remove an individual song and confirm its saved translations are also removed.
-- Clear lyric/translation caches, retaining song metadata. Then remove all app data and confirm library and recent searches are empty.
+- Search from the home screen for a song you’ve opened, and filter to favorites. Remove an individual song and confirm its saved translations are also removed.
+- Turn off Read offline and confirm the songs stay listed. Then use Delete all songs and confirm the home screen shows the example again.
 - Change default language, text size, and appearance; relaunch and confirm the choices persist.
 
 ## Release evidence

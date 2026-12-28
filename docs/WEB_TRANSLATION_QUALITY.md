@@ -7,7 +7,7 @@ This update improves the input and context pipeline without changing the model d
 - **In context**, the default for new automatic translations, combines connected lyric lines until sentence/stanza boundaries (bounded to six lines/1,400 characters). The entire original phrase is paired with its English translation. Original line breaks remain visible; no English line boundaries are fabricated. Reader options also offers **Line by line**.
 - Typographic apostrophes, nonbreaking spaces, decorative Arabic elongation and invisible direction controls are normalized for inference. Displayed originals, accents, Arabic letters and vowel marks are preserved.
 - Long input is budgeted using the actual model tokenizer, preferring sentence/clause boundaries. Inference explicitly disables encoder truncation; decoder-limit hits are retried in smaller pieces rather than saved as complete output.
-- Completed translations use quality-version/style cache keys. Legacy translations, including pasted corrections, remain readable. **Reader options → Retranslate** explicitly regenerates older output. Switching to an already cached style is instant; new manual corrections invalidate generated variants for that pair.
+- Completed translations use quality-version/style cache keys. Legacy translations, including pasted corrections, remain readable. **Options → Something wrong? → Translate again** explicitly regenerates older output. Switching to an already cached style is instant; new manual corrections invalidate generated variants for that pair.
 - Both the downloadable model and native browser translation paths receive the same context grouping. Model files are unchanged, so existing model downloads can be reused.
 
 ## Real-model comparison
