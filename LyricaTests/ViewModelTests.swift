@@ -96,17 +96,34 @@ final class ViewModelTests: XCTestCase {
         }
     }
 
-    func testStudyAndOfflineOfferPreferencesPersist() throws {
+    func testSongAlreadyInReadingLanguageShowsOriginalOnly() async throws {
+        let container = try ModelContainer(for: StoredSong.self, CachedTranslation.self, RecentSearch.self,
+                                           configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+        let store = LibraryStore(context: container.mainContext)
+        let name = "ViewModelTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        let settings = AppSettings(defaults: defaults)
+        let model = ReaderViewModel(song: Song(id: 101, title: "Same", artist: "Artist", album: "Album", duration: 180), provider: MissingLyrics())
+        model.useManual("Hello\n\nWorld", store: store, settings: settings)
+        model.sourceOverride = "en"
+        await model.prepareTranslation(store: store, settings: settings)
+        XCTAssertTrue(model.isAlreadyInTarget)
+        XCTAssertTrue(model.translated.isEmpty)
+        XCTAssertNil(model.request)
+    }
+
+    func testStudyAndOfflinePreferencesPersist() throws {
         let name = "ViewModelTests.\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
         defer { defaults.removePersistentDomain(forName: name) }
         let settings = AppSettings(defaults: defaults)
         XCTAssertFalse(settings.hideTranslations)
-        XCTAssertFalse(settings.offeredOfflineStorage)
+        XCTAssertFalse(settings.cacheLyrics)
         settings.hideTranslations = true
-        settings.offeredOfflineStorage = true
+        settings.cacheLyrics = true
         let reloaded = AppSettings(defaults: defaults)
         XCTAssertTrue(reloaded.hideTranslations)
-        XCTAssertTrue(reloaded.offeredOfflineStorage)
+        XCTAssertTrue(reloaded.cacheLyrics)
     }
 }

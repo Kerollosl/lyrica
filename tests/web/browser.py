@@ -13,7 +13,7 @@ from playwright.sync_api import sync_playwright, expect
 from support import (
     BASE_URL, DEMO_TITLE, DEMO_FIRST_TRANSLATION, launch, visit, navigate,
     open_demo, reader_options, original_api_fixtures, assert_no_overflow,
-    set_theme, save_permitted_demo, clear_data,
+    set_theme, save_permitted_demo, search_for, allow_offline,
 )
 
 
@@ -24,7 +24,7 @@ def test_reading_and_storage(browser):
     page.on("pageerror", lambda error: errors.append(str(error)))
     original_api_fixtures(page)
     visit(page)
-    expect(page.get_by_role("heading", name="Lyrics, translated")).to_be_visible()
+    expect(page.get_by_role("heading", name="Read songs in")).to_be_visible()
 
     # The first keyboard destination skips the application chrome.
     page.keyboard.press("Tab")
@@ -59,35 +59,27 @@ def test_reading_and_storage(browser):
     page.locator("#target-language").select_option("en")
     expect(page.get_by_text(DEMO_FIRST_TRANSLATION, exact=True)).to_be_visible()
 
-    # A bookmark can be saved while declining lyric storage.
+    # A favorite is one tap. It never opens a dialog, and never stores lyrics by itself.
     page.get_by_role("button", name="Favorite", exact=True).click()
-    expect(page.locator("dialog")).to_be_visible()
-    page.get_by_role("button", name="Keep bookmark only", exact=True).click()
-    navigate(page, "library")
+    expect(page.locator("dialog")).not_to_be_visible()
+    stored = "import('./store.mjs').then(db => db.getSong('lyrica-original-demo')).then(r => Boolean(r.document))"
+    assert page.evaluate(stored) is False
+    navigate(page, "home")
     expect(page.locator('[data-action="open-library"]', has_text=DEMO_TITLE)).to_be_visible()
-    assert page.locator(".song-duration", has_text="Offline").count() == 0
+    expect(page.locator(".row-mark")).to_have_count(1)
     page.reload()
     page.wait_for_load_state("networkidle")
     expect(page.locator('[data-action="open-library"]', has_text=DEMO_TITLE)).to_be_visible()
 
     # Opt in explicitly, then read the demo to persist its permitted text.
-    navigate(page, "settings")
-    page.locator("#cache").click()
-    page.get_by_role("button", name="Save permitted lyrics").click()
-    expect(page.locator("dialog")).not_to_be_visible()
-    navigate(page, "library")
+    allow_offline(page)
     page.locator('[data-action="open-library"]').first.click()
     expect(page.get_by_text(DEMO_FIRST_TRANSLATION, exact=True)).to_be_visible()
-    navigate(page, "library")
-    expect(page.locator(".song-duration", has_text="Offline")).to_be_visible()
-    page.locator('[data-action="favorites"]').click()
-    expect(page.locator('.song-list.favorites .song-duration.is-offline')).to_be_visible()
-    page.locator('[data-action="history"]').click()
+    assert page.evaluate(stored) is True
 
     # Search and LRCLIB requests use original fixture material.
-    navigate(page, "search")
-    page.get_by_role("searchbox").fill("Test Artist")
-    page.get_by_role("button", name="Search", exact=True).click()
+    navigate(page, "home")
+    search_for(page, "Test Artist")
     page.get_by_role("button", name=re.compile("A test song")).click()
     expect(page.get_by_text("Hola mundo", exact=True)).to_be_visible()
     reader_options(page).get_by_role("button", name="Paste a translation", exact=True).click()
@@ -101,7 +93,7 @@ def test_reading_and_storage(browser):
     expect(page.locator(".lyric-row")).to_have_count(2)
 
     # Replacing the original invalidates an unrelated translation.
-    reader_options(page).get_by_role("button", name="Paste or replace lyrics", exact=True).click()
+    reader_options(page).get_by_role("button", name="Paste the right lyrics", exact=True).click()
     page.locator("#manual-text").fill("Un jardín de papel\n\nDonde amanece la voz")
     page.get_by_role("button", name="Use lyrics", exact=True).click()
     expect(page.get_by_text("Un jardín de papel", exact=True)).to_be_visible()
@@ -116,22 +108,32 @@ def test_reading_and_storage(browser):
     page.locator("#cache").click()
     page.get_by_role("button", name="Turn off and remove lyrics", exact=True).click()
     expect(page.locator("#cache")).not_to_be_checked()
-    navigate(page, "library")
-    assert page.locator(".song-duration", has_text="Offline").count() == 0
-    page.locator("#library-search").fill("Definitely no match")
-    expect(page.locator('[data-action="open-library"]')).to_have_count(0)
-    page.locator("#library-search").fill("")
+    navigate(page, "home")
+    page.locator('[data-action="clear-search"]').click()
     expect(page.locator('[data-action="open-library"]')).to_have_count(2)
 
-    # Destructive actions require a concrete confirmation dialog.
-    page.get_by_role("button", name=f"Remove {DEMO_TITLE} from library", exact=True).click()
-    page.get_by_role("button", name="Remove song", exact=True).click()
+    # One search field also finds songs already opened, ignoring accents.
+    page.get_by_role("searchbox").fill("empieza el dia")
+    expect(page.locator('#search-results [data-action="open-library"]')).to_have_count(1)
+    page.locator('[data-action="clear-search"]').click()
+    expect(page.locator("#song-search")).to_be_focused()
+
+    # Removing a song is immediate and can be undone; deleting everything asks first.
+    page.get_by_role("button", name="Edit your songs").click()
+    remove = page.get_by_role("button", name=f"Remove {DEMO_TITLE}", exact=True)
+    remove.click()
+    expect(page.locator('[data-action="open-library"]')).to_have_count(1)
+    page.locator("#toast").get_by_role("button", name="Undo").click()
+    expect(page.locator('[data-action="open-library"]')).to_have_count(2)
+    remove.click()
+    page.get_by_role("button", name="Done removing songs").click()
     expect(page.locator('[data-action="open-library"]')).to_have_count(1)
     navigate(page, "settings")
-    clear_data(page).get_by_role("button", name="Delete library & history", exact=True).click()
-    page.get_by_role("button", name="Delete library", exact=True).click()
-    navigate(page, "library")
+    page.get_by_role("button", name="Delete all songs", exact=True).click()
+    page.get_by_role("button", name="Delete all", exact=True).click()
+    navigate(page, "home")
     expect(page.locator('[data-action="open-library"]')).to_have_count(0)
+    expect(page.get_by_role("button", name="Open example")).to_be_visible()
     assert not errors, errors
     context.close()
     print("PASS reading/storage: keyboard access, disclosure controls, alignment, RTL, cached language switching, opt-in, persistence, mocked search/lyrics, manual validation, invalidation, cache clearing and deletion")
@@ -159,39 +161,30 @@ def test_search_states(browser):
 
     page.route("https://itunes.apple.com/**", mock_search)
     visit(page)
-    navigate(page, "library")
-    expect(page.locator('[data-action="open-library"]')).to_have_count(0)
-    navigate(page, "search")
-
     page.keyboard.press("/")
     expect(page.locator("#song-search")).to_be_focused()
     expect(page.locator("#song-search")).to_have_value("")
-    page.get_by_role("searchbox").fill("No matching music")
-    page.get_by_role("button", name="Search", exact=True).click()
+    search_for(page, "No matching music")
     expect(page.get_by_role("heading", name="No songs found", exact=True)).to_be_visible()
 
     # Hold a response so the loading state is asserted rather than photographed by chance.
-    page.get_by_role("searchbox").fill("Delayed")
     with page.expect_request("https://itunes.apple.com/**"):
-        page.get_by_role("button", name="Search", exact=True).click()
+        search_for(page, "Delayed")
     expect(page.locator(".search-skeleton")).to_be_visible()
     page.wait_for_timeout(20)  # Dispatch the already observed request's routing callback.
     assert pending, "Delayed mock request was not intercepted"
     pending.pop().fulfill(json={"results": []})
     expect(page.get_by_role("heading", name="No songs found", exact=True)).to_be_visible()
 
-    page.get_by_role("searchbox").fill("Rate limited")
-    page.get_by_role("button", name="Search", exact=True).click()
+    search_for(page, "Rate limited")
     expect(page.get_by_text("The service is busy. Wait a minute before trying again.", exact=False)).to_be_visible(timeout=10000)
-    page.get_by_role("searchbox").fill("Retry connection")
-    page.get_by_role("button", name="Search", exact=True).click()
+    search_for(page, "Retry connection")
     expect(page.get_by_text("Couldn’t connect.", exact=False)).to_be_visible(timeout=10000)
     page.get_by_role("button", name="Try again", exact=True).click()
     expect(page.get_by_role("heading", name="No songs found", exact=True)).to_be_visible(timeout=10000)
 
     # Invalid links are rejected locally, without a web scrape.
-    page.get_by_role("searchbox").fill("https://example.com/album/123")
-    page.get_by_role("button", name="Search", exact=True).click()
+    search_for(page, "https://example.com/album/123")
     expect(page.get_by_text("Use a song link from music.apple.com", exact=False)).to_be_visible()
     assert not errors, errors
     context.close()
@@ -206,8 +199,7 @@ def test_lyrics_error_state(browser):
     page.route("https://lrclib.net/api/get**", lambda route: route.fulfill(status=404, json={}))
     page.route("https://lrclib.net/api/search**", lambda route: route.fulfill(json=[]))
     visit(page)
-    page.get_by_role("searchbox").fill("Test Artist")
-    page.get_by_role("button", name="Search", exact=True).click()
+    search_for(page, "Test Artist")
     page.get_by_role("button", name=re.compile("A test song")).click()
     expect(page.get_by_text("No confident lyrics match", exact=False)).to_be_visible()
     page.get_by_role("button", name="Paste lyrics", exact=True).click()
@@ -228,7 +220,7 @@ def test_viewports(browser):
             visit(page)
             set_theme(page, theme)
             assert_no_overflow(page, f"settings {width} {theme}")
-            navigate(page, "search")
+            navigate(page, "home")
             assert_no_overflow(page, f"search {width} {theme}")
             save_permitted_demo(page)
             assert_no_overflow(page, f"reader {width} {theme}")
@@ -242,7 +234,7 @@ def test_viewports(browser):
 
             # Authored stress text covers long wrapping lines and an unbroken token,
             # independently of any commercial lyrics or translation model.
-            options.get_by_role("button", name="Paste or replace lyrics", exact=True).click()
+            options.get_by_role("button", name="Paste the right lyrics", exact=True).click()
             long_original = "Abro otra ventana para mirar las palabras con paciencia " + "palabra" * 24
             page.locator("#manual-text").fill(long_original + "\n\nCada voz encuentra una manera distinta de volver a casa")
             page.get_by_role("button", name="Use lyrics", exact=True).click()
@@ -265,14 +257,12 @@ def test_viewports(browser):
             else:
                 layout_toggle.click()
             assert_no_overflow(page, f"stacked reader {width} {theme}")
-            navigate(page, "library")
+            navigate(page, "home")
             assert_no_overflow(page, f"library {width} {theme}")
-            page.get_by_role("button", name="Favorites", exact=True).click()
-            expect(page.locator("#library-records")).to_have_class("song-list favorites")
-            assert_no_overflow(page, f"favorite cards {width} {theme}")
-            page.locator("#library-search").fill("No saved song has this name")
-            expect(page.locator(".empty-state")).to_be_visible()
-            assert_no_overflow(page, f"empty favorite grid {width} {theme}")
+            # A filter appears only when there is something to filter.
+            expect(page.locator(".segmented")).to_have_count(0)
+            page.get_by_role("button", name="Edit your songs").click()
+            assert_no_overflow(page, f"editing songs {width} {theme}")
             assert not errors, errors
             context.close()
     print("PASS viewport matrix: 390/768/1440 in light/dark, all pages, Arabic, largest text, stacked layout")
@@ -291,42 +281,42 @@ def test_compact_layout_and_forced_colors(browser):
     page.route(
         "https://itunes.apple.com/**",
         lambda route: route.fulfill(json={"results": [{
-            "kind": "song", "trackId": 789, "trackTimeMillis": 180000,
-            **metadata,
-        }]}),
+            "kind": "song", "trackId": track, "trackTimeMillis": 180000 + track * 1000,
+            **metadata, "collectionName": f"{track}" + metadata["collectionName"],
+        } for track in [1, 2]]}),
     )
     visit(page)
-    page.get_by_role("searchbox").fill("Long metadata fixture")
-    page.get_by_role("button", name="Search", exact=True).click()
+    search_for(page, "Long metadata fixture")
     row = page.locator('[data-action="open-result"]').first
     expect(row).to_be_visible()
     expect(row.locator(".song-info > span")).to_have_text(metadata["artistName"])
     assert_no_overflow(page, "unbroken song metadata at 390")
     bounds = row.bounding_box()
+    # The album line appears because two recordings share a title and artist.
     for selector in [".song-info strong", ".song-info > span", ".song-info small"]:
         text_bounds = row.locator(selector).bounding_box()
         assert text_bounds["x"] >= bounds["x"] - 1, f"Metadata escapes left edge: {selector}"
         assert text_bounds["x"] + text_bounds["width"] <= bounds["x"] + bounds["width"] + 1, f"Metadata escapes right edge: {selector}"
     context.close()
 
-    # Both permission choices remain visible inside the dialog on a small
+    # Both choices of a destructive dialog remain visible inside it on a small
     # viewport; checking only document width misses clipped negative overflow.
     context = browser.new_context(viewport={"width": 320, "height": 700}, service_workers="block")
     page = context.new_page()
     visit(page)
     navigate(page, "settings")
-    page.locator("#cache").click()
+    page.get_by_role("button", name="Delete all songs", exact=True).click()
     dialog = page.locator("dialog")
     expect(dialog).to_be_visible()
     bounds = dialog.bounding_box()
-    for name in ["Not now", "Save permitted lyrics"]:
+    for name in ["Cancel", "Delete all"]:
         button = dialog.get_by_role("button", name=name, exact=True)
         expect(button).to_be_visible()
         button_bounds = button.bounding_box()
-        assert button_bounds["x"] >= bounds["x"], f"Permission choice clipped on the left: {name}"
-        assert button_bounds["x"] + button_bounds["width"] <= bounds["x"] + bounds["width"], f"Permission choice clipped on the right: {name}"
-        assert button_bounds["y"] + button_bounds["height"] <= bounds["y"] + bounds["height"], f"Permission choice clipped below dialog: {name}"
-    dialog.get_by_role("button", name="Not now", exact=True).click()
+        assert button_bounds["x"] >= bounds["x"], f"Choice clipped on the left: {name}"
+        assert button_bounds["x"] + button_bounds["width"] <= bounds["x"] + bounds["width"], f"Choice clipped on the right: {name}"
+        assert button_bounds["y"] + button_bounds["height"] <= bounds["y"] + bounds["height"], f"Choice clipped below dialog: {name}"
+    dialog.get_by_role("button", name="Cancel", exact=True).click()
     expect(dialog).not_to_be_visible()
     context.close()
 
@@ -334,31 +324,36 @@ def test_compact_layout_and_forced_colors(browser):
     # control needs native checked-state rendering and selections need an edge.
     context = browser.new_context(viewport={"width": 390, "height": 844}, service_workers="block", forced_colors="active")
     page = context.new_page()
+    original_api_fixtures(page)
     visit(page)
     navigate(page, "settings")
     cache = page.locator("#cache")
     assert cache.evaluate("el => getComputedStyle(el).appearance") != "none", "Cache checkbox loses native visibility in forced colors"
     cache.click()
-    page.get_by_role("button", name="Save permitted lyrics").click()
     expect(cache).to_be_checked()
-    navigate(page, "search")
+    navigate(page, "home")
     open_demo(page)
     line = page.locator(".lyric-row").first
     line.click()
     expect(line).to_have_attribute("aria-pressed", "true")
     edge = line.evaluate("el => ({width: parseFloat(getComputedStyle(el).outlineWidth), style: getComputedStyle(el).outlineStyle})")
     assert edge["width"] > 0 and edge["style"] != "none", f"Selected lyric is invisible in forced colors: {edge}"
-    # Reader retains the Search hash; reselecting the tab must still leave it.
-    navigate(page, "search")
-    open_demo(page)
-    navigate(page, "library")
-    selected = page.get_by_role("button", name="Favorites", exact=True)
+    page.get_by_role("button", name="Favorite", exact=True).click()
+    navigate(page, "home")
+    search_for(page, "Test Artist")
+    page.get_by_role("button", name=re.compile("A test song")).click()
+    expect(page.get_by_text("Hola mundo", exact=True)).to_be_visible()
+    navigate(page, "home")
+    page.locator('[data-action="clear-search"]').click()
+    # With favorites and other songs both present, the filter appears.
+    selected = page.locator('[data-action="favorites"]')
     selected.click()
     expect(selected).to_have_attribute("aria-pressed", "true")
+    expect(page.locator('[data-action="open-library"]')).to_have_count(1)
     edge = selected.evaluate("el => ({width: parseFloat(getComputedStyle(el).outlineWidth), style: getComputedStyle(el).outlineStyle})")
-    assert edge["width"] > 0 and edge["style"] != "none", f"Selected library filter is invisible in forced colors: {edge}"
+    assert edge["width"] > 0 and edge["style"] != "none", f"Selected song filter is invisible in forced colors: {edge}"
     context.close()
-    print("PASS compact/high-contrast regressions: unbroken song metadata, 320px permission choices, visible cache and selected states")
+    print("PASS compact/high-contrast regressions: unbroken song metadata, 320px dialog choices, visible cache and selected states")
 
 
 
@@ -368,14 +363,11 @@ def test_reader_refinement(browser):
     visit(page)
     open_demo(page)
 
-    # Language controls describe the same physical columns as the lyric cells.
-    # This catches the former third status column squeezing both selectors left.
+    # One line says what is translated into what; the target is the only menu.
+    expect(page.locator(".reader-language .picker-value")).to_have_text(re.compile(r"Spanish\s+English"))
     row = page.locator(".lyric-row").first
-    for control, cell in [("#source-language", ".lyric-row > span:first-child"), ("#target-language", ".lyric-row > span.translated")]:
-        control_box = page.locator(control).bounding_box()
-        cell_box = page.locator(cell).first.bounding_box()
-        assert abs(control_box["x"] - cell_box["x"]) <= 1, f"Language/lyric column misalignment: {control_box}, {cell_box}"
-        assert abs(control_box["width"] - cell_box["width"]) <= 1, f"Language/lyric column width mismatch: {control_box}, {cell_box}"
+    original, translated = (row.locator("> span").nth(n).bounding_box() for n in (0, 1))
+    assert translated["x"] > original["x"] + original["width"] and abs(translated["y"] - original["y"]) <= 1, "Columns are not side by side"
     expect(page.locator(".reader-guide")).to_have_count(0)
 
     # A translated rerender must retain keyboard position on the same lyric,
@@ -390,7 +382,7 @@ def test_reader_refinement(browser):
     page.locator("#target-language").select_option("en")
     expect(selected).to_be_focused()
 
-    reader_options(page).get_by_role("button", name="Paste or replace lyrics", exact=True).click()
+    reader_options(page).get_by_role("button", name="Paste the right lyrics", exact=True).click()
     field = page.locator("#manual-text")
     expect(field).to_be_focused()
     field.fill("Un nuevo comienzo\n\nCada palabra vuelve a casa")
@@ -415,7 +407,7 @@ def test_reader_refinement(browser):
         }
       }});
     }""")
-    reader_options(page).get_by_role("button", name="Paste or replace lyrics", exact=True).click()
+    reader_options(page).get_by_role("button", name="Paste the right lyrics", exact=True).click()
     field.fill("Un nuevo comienzo\n\nCada palabra vuelve a casa")
     page.get_by_role("button", name="Use lyrics", exact=True).click()
     # wait_for_function(str) uses eval(), which the page CSP forbids; poll via evaluate instead.
@@ -449,14 +441,14 @@ def test_reader_refinement(browser):
     page = context.new_page()
     visit(page)
     open_demo(page)
-    # The tab bar steps aside while reading; Back and Options stay pinned.
-    expect(page.locator("nav")).to_be_hidden()
+    # Reading has its own bar: Back, Favorite and Options stay pinned.
+    expect(page.locator(".app-header")).to_be_hidden()
     assert_no_overflow(page, "compact reader after header consolidation")
     # Focus scrolls the lyric into the viewport and below the pinned controls.
     line = page.locator(".lyric-row").last
     line.focus()
     line_box = line.bounding_box()
-    bar_box = page.locator(".reader-top").bounding_box()
+    bar_box = page.locator(".top-bar").bounding_box()
     assert line_box["y"] >= bar_box["y"] + bar_box["height"] - 1, "Focused lyric is covered by the pinned controls"
     assert line_box["y"] + line_box["height"] <= 844 + 1, "Focused lyric is below the screen"
     # Options open as a sheet: tapping the backdrop closes it.
@@ -479,21 +471,19 @@ def test_theme_and_cache_target(browser):
     page.emulate_media(color_scheme="dark")
     expect(page.locator('meta[name="theme-color"]')).to_have_attribute("content", "#0b0b0d")
     page.emulate_media(color_scheme="light")
-    expect(page.locator('meta[name="theme-color"]')).to_have_attribute("content", "#f6f6f9")
+    expect(page.locator('meta[name="theme-color"]')).to_have_attribute("content", "#ffffff")
     page.locator("#theme").select_option("dark")
     expect(page.locator('meta[name="theme-color"]')).to_have_attribute("content", "#0b0b0d")
     page.locator("#theme").select_option("light")
     page.emulate_media(color_scheme="dark")
-    expect(page.locator('meta[name="theme-color"]')).to_have_attribute("content", "#f6f6f9")
+    expect(page.locator('meta[name="theme-color"]')).to_have_attribute("content", "#ffffff")
     target = page.locator(".cache-setting")
     bounds = target.bounding_box()
     assert bounds["height"] >= 44, "Offline setting has no full-height touch target"
     target.locator("span").first.click()
-    expect(page.locator("dialog")).to_be_visible()
-    page.get_by_role("button", name="Not now", exact=True).click()
-    expect(page.locator("#cache")).not_to_be_checked()
+    expect(page.locator("#cache")).to_be_checked()
     context.close()
-    print("PASS theme/cache targets: browser chrome follows system and explicit themes, full-row cache label opens consent without opting in")
+    print("PASS theme/cache targets: browser chrome follows system and explicit themes, full-row offline switch")
 
 
 def test_offline_shell(browser):
@@ -537,19 +527,29 @@ def test_routing(browser):
     expect(page.get_by_text(DEMO_FIRST_TRANSLATION, exact=True)).to_be_visible()
     # Browser Back returns to Search inside the app; Forward reopens the song.
     page.go_back()
-    expect(page.get_by_role("heading", name="Lyrics, translated")).to_be_visible()
+    expect(page.get_by_role("heading", name="Read songs in")).to_be_visible()
     page.go_forward()
     expect(page.get_by_role("heading", name=DEMO_TITLE)).to_be_visible()
     # The reader's Back control returns to where the song was opened.
-    navigate(page, "library")
+    navigate(page, "home")
     page.locator('[data-action="open-library"]').first.click()
-    expect(page.get_by_role("button", name="Library", exact=True)).to_be_visible()
-    page.get_by_role("button", name="Library", exact=True).click()
-    expect(page.get_by_role("heading", name="Library", exact=True)).to_be_visible()
+    page.get_by_role("button", name="Back", exact=True).click()
+    expect(page.get_by_role("heading", name="Read songs in")).to_be_visible()
     expect(page.locator('[data-action="open-library"]').first).to_be_focused()
+    # Links to the former Library tab still land on the reader's songs.
+    page.goto(f"{BASE_URL}/#library")
+    expect(page.get_by_role("heading", name="Your songs")).to_be_visible()
+    # The language picked at home is the one songs open in, and the other way round.
+    page.locator("#target-language").select_option("fr")
+    page.locator('[data-action="open-library"]').first.click()
+    expect(page.get_by_text("J’ouvre la fenêtre sur le jour", exact=True)).to_be_visible()
+    page.locator("#target-language").select_option("en")
+    expect(page.get_by_text(DEMO_FIRST_TRANSLATION, exact=True)).to_be_visible()
+    navigate(page, "home")
+    expect(page.locator("#target-language")).to_have_value("en")
     # A link to a song that isn't saved and isn't an Apple ID falls back to Search.
     page.goto(f"{BASE_URL}/#song/not-a-song")
-    expect(page.get_by_role("heading", name="Lyrics, translated")).to_be_visible()
+    expect(page.get_by_role("heading", name="Read songs in")).to_be_visible()
     expect(page.locator("#toast")).to_contain_text("isn’t in this browser’s library")
     assert not errors, errors
     context.close()
@@ -587,24 +587,22 @@ def test_reading_controls(browser):
     page.evaluate("getSelection().removeAllRanges()")
 
     # Copy lyrics pairs each original line with its translation.
-    reader_options(page).get_by_role("button", name="Copy lyrics & translation").click()
+    reader_options(page).get_by_role("button", name="Copy lyrics").click()
     expect(page.locator("#toast")).to_contain_text("copied")
     copied = page.evaluate("navigator.clipboard.readText()")
     assert "Abro la ventana al día\nI open the window to the day" in copied, copied
     assert copied.rstrip().endswith(f"{DEMO_TITLE} · Lyrica Studio"), copied
 
     # Study mode hides translations until a line is tapped.
-    reader_options(page).get_by_role("button", name="Hide translations").click()
+    reader_options(page).get_by_role("button", name="Hide translation").click()
     expect(page.locator(".translated.concealed")).to_have_count(rows.count())
     expect(page.get_by_text(DEMO_FIRST_TRANSLATION, exact=True)).to_be_hidden()
     rows.first.click()
     expect(rows.first.locator(".translated")).to_have_text(DEMO_FIRST_TRANSLATION)
     expect(page.locator(".translated.concealed")).to_have_count(rows.count() - 1)
-    # The preference persists, and Settings offers the same switch.
+    # The preference persists.
     page.reload()
     expect(page.locator(".translated.concealed").first).to_be_attached()
-    navigate(page, "settings")
-    expect(page.locator("#study")).to_be_checked()
     assert not errors, errors
     context.close()
     print("PASS reading controls: roving focus, arrow keys, selectable text, copy, study mode and its setting")
@@ -614,59 +612,43 @@ def test_storage_safety(browser):
     context, page, errors = new_page(browser, viewport={"width": 1280, "height": 900})
     visit(page)
     open_demo(page)
-    # Offline storage is offered once, on the first favorite.
+    # The heart is a plain toggle: no dialog, no toast.
     favorite = page.get_by_role("button", name="Favorite", exact=True)
-    favorite.click()
-    page.get_by_role("button", name="Keep bookmark only", exact=True).click()
-    expect(favorite).to_have_attribute("aria-pressed", "true")
-    favorite.click()
-    expect(favorite).to_have_attribute("aria-pressed", "false")
-    favorite.click()
-    expect(page.locator("dialog")).not_to_be_visible()
-    expect(page.locator("#toast")).to_contain_text("Added to favorites")
+    for state in ["true", "false", "true"]:
+        favorite.click()
+        expect(favorite).to_have_attribute("aria-pressed", state)
+        expect(page.locator("dialog")).not_to_be_visible()
 
     # Turning offline storage off asks first; declining keeps it on.
+    allow_offline(page)
     navigate(page, "settings")
-    page.locator("#cache").click()
-    page.get_by_role("button", name="Save permitted lyrics").click()
-    expect(page.locator("#cache")).to_be_checked()
     page.locator("#cache").click()
     expect(page.locator("dialog")).to_contain_text("Turn off offline reading?")
     page.get_by_role("button", name="Keep offline lyrics", exact=True).click()
     expect(page.locator("#cache")).to_be_checked()
-
-    # Unfavoriting from the grid can be undone.
-    navigate(page, "library")
-    page.get_by_role("button", name="Favorites", exact=True).click()
-    page.get_by_role("button", name=f"Remove {DEMO_TITLE} from favorites").click()
-    expect(page.locator(".song-list.favorites .empty-state")).to_be_visible()
-    page.locator("#toast").get_by_role("button", name="Undo").click()
-    expect(page.locator('.song-list.favorites [data-action="open-library"]')).to_have_count(1)
     assert not errors, errors
     context.close()
-    print("PASS storage safety: storage offered once, confirmation before deleting lyrics, undo unfavorite")
+    print("PASS storage safety: one-tap favorites, confirmation before deleting lyrics")
 
 
 def test_backup(browser):
     context, page, errors = new_page(browser, viewport={"width": 1280, "height": 900}, accept_downloads=True)
     visit(page)
-    open_demo(page)
-    page.get_by_role("button", name="Favorite", exact=True).click()
-    page.get_by_role("button", name="Save permitted lyrics").click()
+    save_permitted_demo(page)
     navigate(page, "settings")
     with page.expect_download() as download_info:
-        page.get_by_role("button", name="Export library backup").click()
+        page.get_by_role("button", name="Back up songs").click()
     with TemporaryDirectory() as folder:
         path = Path(folder) / "backup.json"
         download_info.value.save_as(path)
         data = json.loads(path.read_text())
         assert data["app"] == "lyrica-web" and len(data["songs"]) == 1, data
-        clear_data(page).get_by_role("button", name="Delete library & history", exact=True).click()
-        page.get_by_role("button", name="Delete library", exact=True).click()
-        expect(page.locator(".storage-summary")).to_contain_text("0 favorites")
+        page.get_by_role("button", name="Delete all songs", exact=True).click()
+        page.get_by_role("button", name="Delete all", exact=True).click()
+        expect(page.locator(".storage-summary")).to_contain_text("0 songs, 0 favorites")
         page.locator("#import-file").set_input_files(str(path))
         expect(page.locator("#toast")).to_contain_text("Imported 1 song")
-        expect(page.locator(".storage-summary")).to_contain_text("1 song saved offline · 1 favorite.")
+        expect(page.locator(".storage-summary")).to_contain_text("1 song, 1 favorite.")
         # A file that isn't a backup is rejected with a clear message.
         bogus = Path(folder) / "other.json"
         bogus.write_text('{"hello": "world"}')
@@ -688,7 +670,7 @@ def test_resilience(browser):
     visit(page)
     expect(page.locator("#toast")).to_contain_text("blocking storage")
     open_demo(page)
-    navigate(page, "library")
+    navigate(page, "home")
     expect(page.locator('[data-action="open-library"]', has_text=DEMO_TITLE)).to_be_visible()
     assert not errors, errors
     context.close()
@@ -700,7 +682,7 @@ def test_resilience(browser):
     visit(page)
     field = page.locator("#song-search")
     field.fill("Test Artist")
-    expect(page.get_by_role("heading", name="1 song")).to_be_visible()
+    expect(page.locator('[data-action="open-result"]')).to_have_count(1)
     field.press("Home")
     for _ in range(4):
         field.press("ArrowRight")
@@ -723,8 +705,7 @@ def test_fewer_steps(browser):
     original_api_fixtures(page)
     visit(page)
     # Pasting an Apple Music link goes straight to the reader.
-    page.get_by_role("searchbox").fill("https://music.apple.com/us/song/a-test-song/123")
-    page.get_by_role("button", name="Search", exact=True).click()
+    search_for(page, "https://music.apple.com/us/song/a-test-song/123")
     expect(page.get_by_role("heading", name="A test song")).to_be_visible()
     expect(page.get_by_text("Hola mundo", exact=True)).to_be_visible()
     # Without a browser language detector the source is guessed from the words,
@@ -741,11 +722,10 @@ def test_fewer_steps(browser):
         "plainLyrics": "Abro la ventana al día\ny la luz me viene a encontrar\n\nCada calle guarda una historia\ncada voz un nuevo lugar",
     }))
     visit(page)
-    page.get_by_role("searchbox").fill("Test Artist")
-    page.get_by_role("button", name="Search", exact=True).click()
+    search_for(page, "Test Artist")
     page.get_by_role("button", name=re.compile("A test song")).click()
     expect(page.locator("#source-language")).to_have_value("es", timeout=10000)
-    expect(page.locator("#translation-status")).not_to_contain_text("couldn’t tell which language")
+    expect(page.locator("#translation-status")).not_to_contain_text("What language")
     context.close()
     print("PASS fewer steps: pasted link opens the reader, language guessed without a browser detector")
 

@@ -26,6 +26,8 @@ final class ReaderViewModel {
     private(set) var lyricsError: String?
     private(set) var translationMessage: String?
     private(set) var isTranslating = false
+    /// The song is in the reading language, so there is nothing to translate or retry.
+    private(set) var isAlreadyInTarget = false
     private(set) var request: TranslationRequest?
     var targetLanguage = "en"
     var sourceOverride = "auto"
@@ -130,6 +132,7 @@ final class ReaderViewModel {
         translated = []
         translationMessage = nil
         isTranslating = false
+        isAlreadyInTarget = false
         guard let document, !document.lines.isEmpty else { return }
         let source = sourceLanguage
         let target = targetLanguage
@@ -147,15 +150,15 @@ final class ReaderViewModel {
             }
         } catch { storageError = error.localizedDescription }
         if let source, Locale.Language(identifier: source).languageCode == Locale.Language(identifier: target).languageCode {
-            translated = document.lines
-            translationMessage = "The original is already in this language."
+            isAlreadyInTarget = true
+            translationMessage = "This song is already in \(ReaderLanguage(id: target).name)."
             return
         }
         #if targetEnvironment(simulator)
-        translationMessage = "Apple’s on-device translation requires a physical iPhone. Run Lyrica on your iPhone to download languages and translate."
+        translationMessage = "Translation needs a real iPhone. It isn’t available in the simulator."
         #else
         isTranslating = true
-        translationMessage = "Checking on-device languages…"
+        translationMessage = "Translating…"
         let availability = LanguageAvailability()
         let status: LanguageAvailability.Status
         do {
@@ -167,20 +170,20 @@ final class ReaderViewModel {
         } catch {
             guard generation == token else { return }
             isTranslating = false
-            translationMessage = "Couldn’t detect the original language. Set it in Reader options, then retry."
+            translationMessage = "Couldn’t tell what language this song is in. Choose it under Something wrong? in the menu above."
             return
         }
         guard generation == token, !Task.isCancelled else { return }
         switch status {
         case .unsupported:
             isTranslating = false
-            translationMessage = "This language pair isn’t supported on this device. Choose another language, or set the original language manually."
+            translationMessage = "This iPhone can’t translate between these languages. Pick another language above."
         case .supported, .installed:
-            translationMessage = status == .supported ? "A free language download may be needed. Confirm Apple’s download prompt to continue." : "Translating on your iPhone…"
+            translationMessage = status == .supported ? "The first song in a language needs a free download from Apple." : "Translating…"
             request = TranslationRequest(id: token, document: document, source: source, target: target)
         @unknown default:
             isTranslating = false
-            translationMessage = "Translation is unavailable for this language pair."
+            translationMessage = "This iPhone can’t translate between these languages. Pick another language above."
         }
         #endif
     }
@@ -191,7 +194,7 @@ final class ReaderViewModel {
             try await session.prepareTranslation()
             try Task.checkCancellation()
             guard generation == current.id else { return }
-            translationMessage = "Translating on your iPhone…"
+            translationMessage = "Translating…"
             let lines = current.document.lines
             var output = Array(repeating: "", count: lines.count)
             let indices = lines.indices.filter { !lines[$0].trimmingCharacters(in: .whitespaces).isEmpty }
@@ -224,7 +227,7 @@ final class ReaderViewModel {
         } catch {
             guard generation == current.id else { return }
             isTranslating = false
-            translationMessage = Task.isCancelled ? "Translation paused. Tap Retry to continue." : "Translation couldn’t finish. \(error.localizedDescription) Choose another language or tap Retry."
+            translationMessage = Task.isCancelled ? "Translation stopped." : "Translation couldn’t finish. \(error.localizedDescription)"
         }
     }
 
@@ -232,14 +235,6 @@ final class ReaderViewModel {
         do {
             try store.setFavorite(!isFavorite, for: song)
             isFavorite.toggle()
-        } catch { storageError = error.localizedDescription }
-    }
-
-    func persistCurrent(store: LibraryStore) {
-        do {
-            try store.upsert(song: song, document: document)
-            guard let document, translated.count == document.lines.count else { return }
-            try store.cacheTranslation(translated, for: document, targetLanguage: targetLanguage, sourceLanguage: sourceLanguage)
         } catch { storageError = error.localizedDescription }
     }
 }

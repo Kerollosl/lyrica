@@ -80,13 +80,18 @@ final class PersistenceTests: XCTestCase {
         XCTAssertEqual(try store.cachedDocument(for: song), edited)
     }
 
-    func testRecentSearchesAreDeduplicatedAndBounded() throws {
+    func testSearchTermsFromEarlierVersionsAreErased() throws {
         let (_, store) = try makeStore()
-        try store.recordSearch("  Café  ")
-        try store.recordSearch("CAFE")
-        XCTAssertEqual(try store.context.fetchCount(FetchDescriptor<RecentSearch>()), 1)
-        for index in 0..<20 { try store.recordSearch("Song \(index)") }
-        XCTAssertEqual(try store.context.fetchCount(FetchDescriptor<RecentSearch>()), 12)
+        store.context.insert(RecentSearch(query: "Café", normalizedQuery: "cafe"))
+        try store.context.save()
+        try store.clearRecentSearches()
+        XCTAssertEqual(try store.context.fetchCount(FetchDescriptor<RecentSearch>()), 0)
+    }
+
+    func testDeleteAllRemovesEverything() throws {
+        let (_, store) = try makeStore()
+        store.context.insert(RecentSearch(query: "Café", normalizedQuery: "cafe"))
+        try store.context.save()
         try store.deleteAll()
         XCTAssertEqual(try store.context.fetchCount(FetchDescriptor<RecentSearch>()), 0)
         XCTAssertEqual(try store.context.fetchCount(FetchDescriptor<StoredSong>()), 0)

@@ -12,11 +12,12 @@ import {
   scriptLanguage,
   guessLanguage,
   parseBackup,
+  normalize,
 } from "./core.mjs";
 import { searchSongs, fetchLyrics } from "./services.mjs";
-import { artistsOf, byArtist, hasArtist, toggleArtist, sameArtist } from "./search.mjs";
+import { artistsOf, hasArtist, toggleArtist, sameArtist } from "./search.mjs";
 import * as db from "./store.mjs";
-import { models, modelIsCached } from "./translation-models.mjs";
+import { models, modelIsCached, supportsModel } from "./translation-models.mjs";
 import {
   detectLanguage,
   translationStatus,
@@ -40,14 +41,12 @@ const state = {
   busy: false,
   error: "",
   songs: [],
-  recent: [],
   favoriteArtists: [],
   artistSearch: false,
-  artistFilter: "",
-  libraryArtist: "",
   reader: null,
-  libraryQuery: "",
   favorites: false,
+  editing: false,
+  showAll: false,
   settings: {
     target: "en",
     font: 21,
@@ -55,7 +54,6 @@ const state = {
     cache: false,
     translationStyle: "context",
     study: false,
-    offeredCache: false,
   },
   source: "",
   target: "en",
@@ -65,7 +63,6 @@ const state = {
   quiet: false,
   status: "",
   translating: false,
-  modelDownload: false,
   selected: -1,
   revealed: new Set(),
   modelStatus: null,
@@ -77,17 +74,26 @@ let searchController,
   translationController,
   debounce,
   toastTimer,
-  readerOrigin = "search",
   pendingSearch = false,
   returnPoint = null,
   revision = 0;
+const languageNames = new Intl.DisplayNames(["en"], { type: "language" });
+/** Languages are named in the interface's own language, so every sentence reads naturally. */
+const languageName = (code) =>
+  code ? languageNames.of(code) || languages[code] || code : "";
+const languageOptions = Object.keys(languages)
+  .map((code) => [code, languageName(code)])
+  .sort((a, b) => a[1].localeCompare(b[1]));
 const options = (selected) =>
-  Object.entries(languages)
+  languageOptions
     .map(
       ([code, name]) =>
-        `<option value="${code}" ${code === selected ? "selected" : ""}>${name}</option>`,
+        `<option value="${code}" ${code === selected ? "selected" : ""}>${e(name)}</option>`,
     )
     .join("");
+/** The one language choice: a native menu laid over the word it changes. */
+const languagePicker = (selected, before = "") =>
+  `<span class="picker"><span class="picker-value" aria-hidden="true">${before}<b>${e(languageName(selected))}</b></span><select id="target-language" aria-label="Translate into">${options(selected)}</select></span>`;
 
 /* Feedback ---------------------------------------------------------------- */
 
@@ -182,10 +188,11 @@ function cover(song, className = "") {
     ? `<img class="cover ${className}" src="${e(song.artworkURL)}" alt="" width="160" height="160" loading="lazy">`
     : `<div class="cover ${song.demo ? "demo-cover" : "placeholder-cover"} ${className}" aria-hidden="true">${song.demo ? "" : icon("note")}</div>`;
 }
-function songRow(song, index, action = "open-result", offline = false) {
-  const minutes = `${Math.floor(song.duration / 60)}:${String(Math.floor(song.duration % 60)).padStart(2, "0")}`;
-  return `<button class="song-row" data-action="${action}" data-index="${e(index)}">${cover(song)}<span class="song-info"><strong>${e(song.title)}</strong><span>${e(song.artist)}</span><small>${e(song.album)}</small></span><span class="song-duration ${offline ? "is-offline" : ""}">${offline ? `${icon("download")} Offline` : song.duration ? minutes : ""}</span></button>`;
+function songRow(song, index, action, { detail = "", mark = "" } = {}) {
+  return `<button class="song-row" data-action="${action}" data-index="${e(index)}">${cover(song)}<span class="song-info"><strong>${e(song.title)}</strong><span>${e(song.artist)}</span>${detail ? `<small>${e(detail)}</small>` : ""}</span>${mark}</button>`;
 }
+const length = (song) =>
+  `${Math.floor(song.duration / 60)}:${String(Math.floor(song.duration % 60)).padStart(2, "0")}`;
 let renderedPage = null;
 function render() {
   const active = document.activeElement;
@@ -205,21 +212,15 @@ function render() {
       : [];
   document.documentElement.dataset.page = state.page;
   document.querySelectorAll("[data-nav]").forEach((link) => {
-    const current =
-      link.dataset.nav ===
-      (state.page === "reader" ? readerOrigin : state.page);
-    link.classList.toggle("active", current);
-    if (current) link.setAttribute("aria-current", "page");
+    if (link.dataset.nav === state.page) link.setAttribute("aria-current", "page");
     else link.removeAttribute("aria-current");
   });
   main.innerHTML =
     state.page === "reader"
       ? readerView()
-      : state.page === "library"
-        ? libraryView()
-        : state.page === "settings"
-          ? settingsView()
-          : searchView();
+      : state.page === "settings"
+        ? settingsView()
+        : homeView();
   // Page changes arrive with a soft rise; re-renders of the same page stay still.
   if (renderedPage !== state.page) main.dataset.enter = "";
   else delete main.dataset.enter;
@@ -259,48 +260,117 @@ function focusPageHeading() {
   main.querySelector("h1")?.focus({ preventScroll: true });
 }
 
-function searchView() {
-  const recentSongs = state.songs.slice(0, 6);
-  return `<header class="page-head"><h1 class="page-title">Lyrics, translated</h1>${recentSongs.length ? "" : `<p>Search for a song to read its words next to a translation.</p>`}</header>
-  <section class="search-panel" aria-label="Find a song"><form id="search-form" role="search"><div class="search-box">${icon("search")}<input type="search" id="song-search" name="song" aria-label="Search songs or paste an Apple Music link" aria-describedby="search-hint" placeholder="Song, artist, or album" value="${e(state.query)}" autocomplete="off" spellcheck="false" enterkeyhint="search"><button class="search-submit" type="submit" aria-label="Search">${icon("arrow")}</button></div></form><p class="hint" id="search-hint">You can also paste an Apple Music song link.</p>
-  ${state.recent.length ? `<div class="chip-row recent" role="group" aria-label="Recent searches">${state.recent.map((query, index) => `<button class="chip" data-action="recent" data-index="${index}">${icon("clock")}${e(query)}</button>`).join("")}<button class="plain" data-action="clear-recent" aria-label="Clear recent searches">Clear</button></div>` : ""}<div id="search-results">${searchResults()}</div></section>
-  <div id="discover" ${state.query.trim() ? "hidden" : ""}>${
-    recentSongs.length
-      ? `<section class="recently-read"><div class="section-heading"><h2>Recently viewed</h2><a href="#library">See all</a></div><div class="recent-cards">${recentSongs.map((record) => `<button class="collection-card" data-action="open-library" data-index="${e(record.id)}">${cover(record.song)}<strong>${e(record.song.title)}</strong><span>${e(record.song.artist)}</span></button>`).join("")}</div></section>`
-      : `<button class="example-card" data-action="demo"><span class="cover demo-cover" aria-hidden="true"></span><span class="example-copy"><strong>See how it works</strong><span>A short Spanish song with its translation.</span><span class="example-action">Open example ${icon("arrow")}</span></span></button>`
-  }${favoriteArtistChips()}${recentSongs.length && state.songs.length < 3 ? `<button class="plain example-link" data-action="demo">Open example</button>` : ""}</div>`;
+/* Home: one search field, then the reader's own songs. */
+
+function homeView() {
+  return `<div class="headline"><h1>Read songs in</h1> ${languagePicker(state.settings.target)}</div>
+  <form id="search-form" role="search" class="search-box">${icon("search")}<input type="search" id="song-search" name="song" aria-label="Search for a song or artist" placeholder="Song or artist" value="${e(state.query)}" autocomplete="off" spellcheck="false" enterkeyhint="search"><button type="button" class="icon-button search-clear" data-action="clear-search" aria-label="Clear search">${icon("close")}</button></form>
+  <div id="search-results">${searchResults()}</div>
+  <div id="discover" ${state.query.trim() ? "hidden" : ""}>${state.songs.length ? yourSongs() : sample()}${favoriteArtistChips()}</div>`;
+}
+/** First visit: show what the app does, in the language just chosen. */
+function sample() {
+  const lines = demo.document.text.split("\n").slice(0, 2);
+  const language = demo.translations[`es:${state.settings.target}`]
+    ? state.settings.target
+    : "en";
+  const translated = demo.translations[`es:${language}`];
+  return `<button class="sample" data-action="demo" aria-label="Open example"><span class="sample-lines">${lines
+    .map(
+      (line, index) =>
+        `<span lang="es">${e(line)}</span><span class="translated" lang="${language}" dir="${rtl(language) ? "rtl" : "ltr"}">${e(translated[index])}</span>`,
+    )
+    .join("")}</span><span class="sample-action">Open this example ${icon("arrow")}</span></button>`;
+}
+const SHORT_LIST = 10;
+function yourSongs() {
+  const favorites = state.songs.filter((record) => record.favorite).length;
+  if (!favorites) state.favorites = false;
+  const filter =
+    favorites && favorites < state.songs.length
+      ? `<div class="segmented" role="group" aria-label="Show"><button data-action="all-songs" aria-pressed="${!state.favorites}">All</button><button data-action="favorites" aria-pressed="${state.favorites}">${icon("heart", true)} Favorites</button></div>`
+      : "";
+  const records = state.songs.filter(
+    (record) => !state.favorites || record.favorite,
+  );
+  const shown = state.showAll ? records : records.slice(0, SHORT_LIST);
+  return `<section aria-label="Your songs"><div class="section-heading"><h2>Your songs</h2><button class="plain" data-action="edit" aria-label="${state.editing ? "Done removing songs" : "Edit your songs"}">${state.editing ? "Done" : "Edit"}</button></div>${filter}<div id="library-records" class="song-list">${shown.map(savedRow).join("")}</div>${
+    shown.length < records.length
+      ? `<button class="plain show-all" data-action="show-all">Show all ${records.length}</button>`
+      : ""
+  }</section>`;
+}
+function savedRow(record) {
+  const { song } = record;
+  const unreachable =
+    navigator.onLine === false && !record.document && !song.demo;
+  const mark = record.favorite && !state.editing
+    ? `<span class="row-mark">${icon("heart", true)}<span class="visually-hidden">Favorite</span></span>`
+    : "";
+  return `<article class="library-item">${songRow(song, record.id, "open-library", { detail: unreachable ? "Needs a connection" : "", mark })}${
+    state.editing
+      ? `<button class="icon-button remove-song" data-action="remove" data-id="${e(record.id)}" aria-label="Remove ${e(song.title)}">${icon("close")}</button>`
+      : ""
+  }</article>`;
+}
+/** Songs already opened that match what is being typed. */
+function savedMatches() {
+  const query = normalize(state.query);
+  if (query.length < 2) return [];
+  return state.songs
+    .filter(({ song }) =>
+      normalize(`${song.title} ${song.artist} ${song.album}`).includes(query),
+    )
+    .slice(0, 3);
 }
 function searchResults() {
+  if (!state.query.trim()) return "";
+  const saved = savedMatches();
+  const savedIDs = new Set(saved.map((record) => String(record.id)));
+  const found = state.results.filter((song) => !savedIDs.has(String(song.id)));
+  const own = saved.length
+    ? `<div class="section-heading"><h2>Your songs</h2></div><div class="song-list">${saved.map(savedRow).join("")}</div>`
+    : "";
   if (state.busy)
-    return `<div class="search-skeleton" role="status" aria-label="Finding your song">${Array.from({ length: 4 }, () => '<div class="skeleton-row"><span class="skeleton skeleton-cover"></span><span class="skeleton-copy"><span class="skeleton skeleton-title"></span><span class="skeleton skeleton-subtitle"></span></span></div>').join("")}</div>`;
+    return `${own}<div class="search-skeleton" role="status" aria-label="Finding your song">${Array.from({ length: 4 }, () => '<div class="skeleton-row"><span class="skeleton skeleton-cover"></span><span class="skeleton-copy"><span class="skeleton skeleton-title"></span><span class="skeleton skeleton-subtitle"></span></span></div>').join("")}</div>`;
   if (state.error)
-    return `<div class="notice" role="alert">${e(state.error)} <button class="plain" data-action="retry-search">Try again</button></div>`;
-  if (!state.searched) return "";
-  const shown = state.artistFilter
-    ? byArtist(state.results, state.artistFilter)
-    : state.results;
-  const artists = artistsOf(state.results);
-  return `${shown.length ? `<h2 class="results-title">${plural(shown.length, "song")}${state.artistSearch ? ` by ${e(state.query)}` : ""}</h2>` : ""}${artistBar(artists)}${shown.length ? `<div class="song-list">${shown.map((song) => songRow(song, state.results.indexOf(song))).join("")}</div>` : `<div class="empty-state">${icon("search")}<h2>No songs found</h2><p>Try another title, artist, or Apple Music song link.</p></div>`}${shown.length > 1 ? `<p class="hint">Same song more than once? Check the album and length.</p>` : ""}`;
+    return `${own}<div class="notice" role="alert">${e(state.error)} <button class="plain" data-action="retry-search">Try again</button></div>`;
+  if (!state.searched) return own;
+  if (!found.length)
+    return (
+      own ||
+      `<div class="empty-state"><h2>No songs found</h2><p>Check the spelling, or paste a song link from Apple Music.</p></div>`
+    );
+  // Only when title and artist repeat do the album and length earn a line.
+  const twins = (song) =>
+    found.filter(
+      (other) =>
+        normalize(other.title) === normalize(song.title) &&
+        sameArtist(other.artist, song.artist),
+    ).length > 1;
+  return `${own}${artistHeading(found) || (own ? `<div class="section-heading"><h2>More songs</h2></div>` : "")}<div class="song-list">${found
+    .map((song) =>
+      songRow(song, state.results.indexOf(song), "open-result", {
+        detail: twins(song)
+          ? [song.album, song.duration && length(song)].filter(Boolean).join(" · ")
+          : "",
+      }),
+    )
+    .join("")}</div>`;
 }
-/** One scrolling row of artist filters; "All" clears the filter. */
-function artistChips(artists, active, action) {
-  const chip = (name, label, on, count) =>
-    `<button class="chip" data-action="${action}" data-artist="${e(name)}" aria-pressed="${on}">${name && hasArtist(state.favoriteArtists, name) ? icon("heart", true) : ""}${e(label)}${count ? ` <small>${count}</small>` : ""}</button>`;
-  return chip("", "All", !active) + artists.map(({ name, count }) => chip(name, name, sameArtist(name, active), count)).join("");
-}
-/** Artist filter chips for the current results, with favorite and "more by" controls. */
-function artistBar(artists) {
-  if (!artists.length || (artists.length < 2 && !state.artistFilter)) return "";
-  const active = state.artistFilter;
-  return `<div class="chip-row" role="group" aria-label="Filter by artist">${artistChips(artists, active, "filter-artist")}</div>${active ? artistActions(active, state.artistSearch ? "" : `All songs by ${active}`) : ""}`;
-}
-function artistActions(name, searchLabel) {
+/** Searching for an artist by name offers to keep that artist on the home screen. */
+function artistHeading(songs) {
+  const name = state.artistSearch
+    ? state.query
+    : artistsOf(songs).find((artist) => sameArtist(artist.name, state.query))
+        ?.name;
+  if (!name) return "";
   const favorite = hasArtist(state.favoriteArtists, name);
-  return `<div class="artist-actions"><button class="plain" data-action="favorite-artist" data-artist="${e(name)}" aria-pressed="${favorite}">${icon("heart", favorite)}${favorite ? "Favorite artist" : "Favorite this artist"}</button>${searchLabel ? `<button class="plain" data-action="artist-search" data-artist="${e(name)}">${icon("search")}${e(searchLabel)}</button>` : ""}</div>`;
+  return `<div class="section-heading"><h2>${e(name)}</h2><button class="plain" data-action="favorite-artist" data-artist="${e(name)}" aria-pressed="${favorite}" aria-label="Favorite artist">${icon("heart", favorite)}${favorite ? "Favorite" : "Add favorite"}</button></div>`;
 }
 function favoriteArtistChips() {
   if (!state.favoriteArtists.length) return "";
-  return `<section class="favorite-artists" aria-label="Favorite artists"><div class="section-heading"><h2>Favorite artists</h2></div><div class="chip-row">${state.favoriteArtists.map((name) => `<button class="chip" data-action="artist-search" data-artist="${e(name)}">${icon("heart", true)}${e(name)}</button>`).join("")}</div></section>`;
+  return `<section class="favorite-artists" aria-label="Favorite artists"><div class="section-heading"><h2>Favorite artists</h2></div><div class="chip-row">${state.favoriteArtists.map((name) => `<button class="chip" data-action="artist-search" data-artist="${e(name)}">${e(name)}</button>`).join("")}</div></section>`;
 }
 /** Typing updates only the result region, so the caret and IME composition stay intact. */
 function updateSearchRegion() {
@@ -308,45 +378,6 @@ function updateSearchRegion() {
   if (results) results.innerHTML = searchResults();
   const discover = document.querySelector("#discover");
   if (discover) discover.hidden = Boolean(state.query.trim());
-}
-
-function libraryRecords() {
-  const query = state.libraryQuery.trim().toLowerCase();
-  const records = state.songs.filter(
-    (record) =>
-      (!state.favorites || record.favorite) &&
-      (!state.libraryArtist || sameArtist(record.song.artist, state.libraryArtist)) &&
-      (!query ||
-        `${record.song.title} ${record.song.artist} ${record.song.album}`
-          .toLowerCase()
-          .includes(query)),
-  );
-  if (!records.length)
-    return `<div class="empty-state">${icon(query ? "search" : state.favorites ? "heart" : "library")}<h2>${query ? "No matching songs" : state.favorites ? "No favorites yet" : "No songs yet"}</h2><p>${query ? "Try another title, artist, or album." : state.favorites ? "Tap the heart on a song to keep it here." : "Songs you open will appear here."}</p>${query ? "" : `<button class="primary" data-action="demo">Open example</button>`}</div>`;
-  return records
-    .map(
-      (record) =>
-        `<article class="library-item">${songRow(record.song, record.id, "open-library", Boolean(record.document))}${
-          state.favorites
-            ? `<button class="icon-button unfavorite" data-action="unfavorite" data-id="${e(record.id)}" aria-label="Remove ${e(record.song.title)} from favorites">${icon("heart", true)}</button>`
-            : `<button class="icon-button remove-song" data-action="remove" data-id="${e(record.id)}" aria-label="Remove ${e(record.song.title)} from library">${icon("close")}</button>`
-        }</article>`,
-    )
-    .join("");
-}
-function libraryArtists() {
-  const artists = artistsOf(state.songs.map((record) => record.song), 40);
-  if (artists.length < 2 && !state.libraryArtist) return "";
-  const favorite = (name) => hasArtist(state.favoriteArtists, name);
-  artists.sort((a, b) => Number(favorite(b.name)) - Number(favorite(a.name)));
-  return `<div class="chip-row" role="group" aria-label="Filter library by artist">${artistChips(artists, state.libraryArtist, "library-artist")}</div>${state.libraryArtist ? artistActions(state.libraryArtist, "Find more songs") : ""}`;
-}
-function libraryView() {
-  const tools = state.songs.length
-    ? `<div class="library-tools"><div class="segmented" role="group" aria-label="Library filter"><button data-action="history" aria-pressed="${!state.favorites}" class="${!state.favorites ? "selected" : ""}">Recent</button><button data-action="favorites" aria-pressed="${state.favorites}" class="${state.favorites ? "selected" : ""}">Favorites</button></div><div class="library-search-wrap">${icon("search")}<input type="search" class="library-search" id="library-search" name="library-query" aria-label="Search your library" aria-controls="library-records" placeholder="Find a song" value="${e(state.libraryQuery)}"></div></div>`
-    : "";
-  const offline = state.songs.some((record) => record.document);
-  return `<header class="page-head"><h1 class="page-title">Library</h1></header>${tools}<div id="library-artists">${libraryArtists()}</div><div id="library-records" class="song-list${state.favorites ? " favorites" : ""}">${libraryRecords()}</div>${offline ? `<p class="hint">${icon("download")} Offline songs keep their lyrics in this browser. The rest need a connection.</p>` : ""}`;
 }
 
 function translatedCell(index) {
@@ -382,16 +413,17 @@ function readerView() {
     .filter(Boolean)
     .join(" ");
   const noText = reader.document ? "" : "disabled";
-  return `<div class="reader-top"><button class="back-button" data-action="back">${icon("back")} ${readerOrigin === "library" ? "Library" : "Search"}</button><div class="reader-actions"><button class="favorite-button" data-action="favorite" aria-label="Favorite" aria-pressed="${Boolean(reader.favorite)}">${icon("heart", reader.favorite)}<span>Favorite</span></button><details class="reader-options" data-keep="reader-options"><summary aria-label="Reader options">${icon("text")}<span>Options</span></summary><div class="options-menu">
-    <div class="menu-group"><div class="font-controls"><span>Text size</span><span class="font-stepper"><button class="icon-button" data-action="smaller" aria-label="Smaller lyrics">A−</button><output aria-live="polite">${state.settings.font}</output><button class="icon-button" data-action="larger" aria-label="Larger lyrics">A+</button></span></div><button data-action="study" aria-pressed="${study}">${icon("eye")} Hide translations<span class="menu-check" aria-hidden="true">${study ? icon("check") : ""}</span></button><button class="layout-option" data-action="layout" aria-label="Switch between columns and stacked layout" aria-pressed="${state.stacked}">${icon("layout")} ${state.stacked ? "Show side by side" : "Stack translations"}</button></div>
-    <div class="menu-group"><button data-action="copy-lyrics" ${noText}>${icon("copy")} Copy lyrics &amp; translation</button><button data-action="share">${icon("share")} Share song</button></div>
-    <details class="menu-group more-options" data-keep="more-options"><summary>Fix lyrics or translation</summary><label for="translation-style">Translate</label><select id="translation-style"><option value="context" ${state.settings.translationStyle === "context" ? "selected" : ""}>In context</option><option value="lines" ${state.settings.translationStyle === "lines" ? "selected" : ""}>Line by line</option></select><button data-action="retranslate" ${noText}>${icon("languages")} Retranslate</button><button data-action="manual-translation" ${noText}>${icon("note")} Paste a translation</button><button data-action="manual-original">${icon("text")} Paste or replace lyrics</button></details>
+  const lineByLine = state.settings.translationStyle === "lines";
+  return `<div class="top-bar"><button class="back-button" data-action="back">${icon("back")} Back</button><div class="reader-actions"><button class="favorite-button" data-action="favorite" aria-label="Favorite" aria-pressed="${Boolean(reader.favorite)}">${icon("heart", reader.favorite)}</button><details class="reader-options" data-keep="reader-options"><summary aria-label="Options">${icon("more")}</summary><div class="options-menu">
+    <div class="menu-group"><div class="font-controls"><span>Text size</span><span class="font-stepper"><button class="icon-button" data-action="smaller" aria-label="Smaller lyrics">A</button><output class="visually-hidden" aria-live="polite">${state.settings.font}</output><button class="icon-button" data-action="larger" aria-label="Larger lyrics">A</button></span></div><button data-action="study" aria-pressed="${study}">${icon("eye")} Hide translation<span class="menu-check" aria-hidden="true">${study ? icon("check") : ""}</span></button><button class="layout-option" data-action="layout" aria-label="Switch between columns and stacked layout" aria-pressed="${state.stacked}">${icon("layout")} ${state.stacked ? "Show side by side" : "Show line under line"}</button></div>
+    <div class="menu-group"><button data-action="copy-lyrics" ${noText}>${icon("copy")} Copy lyrics</button><button data-action="share">${icon("share")} Share song</button>${reader.song.demo ? "" : `<button data-action="artist-search" data-artist="${e(reader.song.artist)}">${icon("search")} More by ${e(reader.song.artist)}</button>`}</div>
+    <details class="menu-group more-options" data-keep="more-options"><summary>${icon("fix")} Something wrong?</summary><div class="menu-select"><label for="source-language">Song language</label><select id="source-language">${source ? "" : `<option value="" selected>Not sure</option>`}${options(source)}</select></div><button data-action="retranslate" ${noText}>Translate again</button><button data-action="line-by-line" aria-pressed="${lineByLine}">Translate line by line<span class="menu-check" aria-hidden="true">${lineByLine ? icon("check") : ""}</span></button><button data-action="manual-translation" ${noText}>Paste a translation</button><button data-action="manual-original">Paste the right lyrics</button></details>
   </div></details></div></div>
-  <header class="reader-song">${cover(reader.song)}<div><h1>${e(reader.song.title)}</h1><p><strong>${e(reader.song.artist)}</strong><span aria-hidden="true"> · </span>${e(reader.song.album)}</p></div></header>
-  <div class="language-bar"><div class="language-control"><label for="source-language">Original</label><select id="source-language"><option value="" ${!source ? "selected" : ""}>Detect language</option>${options(source)}</select></div><span class="language-arrow" aria-hidden="true">${icon("arrow")}</span><div class="language-control"><label for="target-language">Translation</label><select id="target-language">${options(state.target)}</select></div></div><div id="translation-status" role="status" tabindex="-1">${translationNotice()}</div>
+  <header class="reader-song">${cover(reader.song)}<div><h1>${e(reader.song.title)}</h1><p>${e(reader.song.artist)}</p></div></header>
+  <div class="reader-language">${languagePicker(state.target, source ? `${e(languageName(source))} ${icon("arrow")} ` : "Translate into ")}</div><div id="translation-status" role="status" tabindex="-1">${translationNotice()}</div>
   ${
     reader.document
-      ? `<section class="bilingual-panel ${panelClasses}" aria-label="Bilingual lyrics">${hasTranslation && study ? `<p class="hint reader-guide">Tap a line to reveal its translation.</p>` : ""}<div id="lyric-lines">${units
+      ? `<section class="bilingual-panel ${panelClasses}" aria-label="Bilingual lyrics">${hasTranslation && study ? `<p class="hint reader-guide">Tap a line to see its translation.</p>` : ""}<div id="lyric-lines">${units
           .map(({ text: line, start: index }) =>
             line
               ? `<div class="lyric-row ${state.grouped ? "context-row" : ""}" role="button" tabindex="${index === focusIndex ? 0 : -1}" data-action="highlight" data-index="${index}" aria-pressed="${state.selected === index}"><span lang="${e(source || "und")}" dir="${rtl(source) ? "rtl" : "auto"}">${e(line)}</span>${translatedCell(index)}</div>`
@@ -408,56 +440,51 @@ function translationNotice() {
   if (state.reader?.loading)
     return '<div class="notice"><span class="spinner"></span><span class="status-text">Finding lyrics…</span></div>';
   if (!state.message) return "";
+  const text = `<span class="status-text">${e(state.message)}</span>`;
   if (state.quiet)
     return `<span class="status-text visually-hidden">${e(state.message)}</span>`;
   if (state.translating)
-    return `<div class="notice"><span class="spinner"></span><span class="status-text">${e(state.message)}</span><button class="plain" data-action="cancel-translation">Cancel</button></div>`;
-  // Anything the reader has to act on is one card: what happened, then the main way forward.
-  const button = (action, label, primary) =>
+    return `<div class="notice"><span class="spinner"></span>${text}<button class="plain" data-action="cancel-translation">Cancel</button></div>`;
+  // Anything the reader has to act on offers one main button.
+  const button = (action, label, primary = true) =>
     `<button class="${primary ? "primary" : "plain"}" data-action="${action}">${label}</button>`;
   let actions = "";
   if (!state.reader?.document)
     actions =
-      button("manual-original", "Paste lyrics", true) +
-      button("retry-lyrics", "Retry");
-  else if (!state.lines.length) {
-    if (state.status === "source-needed")
-      actions = button("choose-source", "Choose language", true);
-    else if (state.status === "unavailable" || state.status === "missing")
-      actions = button("manual-translation", "Paste translation", true);
-    else
-      actions =
-        button(
-          "translate",
-          state.modelDownload ? "Download &amp; translate" : "Translate",
-          true,
-        ) + button("manual-translation", "Paste translation");
-  }
-  return `<div class="notice${actions ? " action-card" : ""}"><span class="status-text">${e(state.message)}</span>${actions ? `<div class="notice-actions">${actions}</div>` : ""}</div>`;
+      button("retry-lyrics", "Try again") +
+      button("manual-original", "Paste lyrics", false);
+  else if (state.status === "same") actions = "";
+  else if (state.status === "source-needed")
+    actions = `<select id="pick-source" class="field-select" aria-label="Song language"><option value="" selected>Choose a language</option>${options("")}</select>`;
+  else if (state.status === "unavailable" || state.status === "missing")
+    actions =
+      state.target !== "en" && supportsModel(state.source, "en")
+        ? button("use-english", "Read it in English") +
+          button("manual-translation", "Paste a translation", false)
+        : button("manual-translation", "Paste a translation");
+  else if (!state.lines.length)
+    // The button says it all; the cost sits underneath.
+    return `<div class="notice action-card">${button("translate", `Translate to ${e(languageName(state.target))}`)}${text}</div>`;
+  return `<div class="notice${actions ? " action-card" : ""}">${text}${actions}</div>`;
 }
 function modelList() {
   const status = state.modelStatus;
-  if (!status) return "";
-  const saved = Object.entries(models).filter(([code]) => status.saved[code]);
-  return `<section class="setting-section model-list"><h2>Downloaded languages</h2>${
-    saved.length
-      ? `<ul>${saved.map(([, model]) => `<li>${icon("check")} ${e(model.name)} → English</li>`).join("")}</ul>${
-          status.persisted
-            ? ""
-            : `<p>Your browser may delete these when space is low. <button class="plain" data-action="keep-models">Ask it to keep them</button></p>`
-        }`
-      : `<p>None yet. Lyrica asks before downloading one.</p>`
+  const saved = Object.entries(models).filter(([code]) => status?.saved[code]);
+  if (!saved.length) return "";
+  return `<section class="setting-section model-list" aria-label="Downloaded languages"><div class="setting-row"><span>Downloaded languages<small>${saved.map(([, model]) => e(model.name)).join(", ")}</small></span><button class="plain" data-action="clear-models">Remove</button></div>${
+    status.persisted
+      ? ""
+      : `<button class="action-row" data-action="keep-models">Ask the browser to keep them</button>`
   }</section>`;
 }
 function settingsView() {
-  const saved = state.songs.filter((song) => song.document).length;
   const favorites = state.songs.filter((song) => song.favorite).length;
-  return `<header class="page-head"><h1 class="page-title">Settings</h1></header><div class="settings-grid">
-  <section class="setting-section"><h2>Reading</h2><div class="setting-row"><label for="default-language">Translate into</label><select id="default-language">${options(state.settings.target)}</select></div><div class="setting-row"><label for="font-size">Text size <small id="font-value">${state.settings.font}px</small></label><input id="font-size" type="range" min="15" max="30" value="${state.settings.font}"></div><div class="setting-row"><label for="theme">Theme</label><select id="theme">${["system", "light", "dark"].map((value) => `<option value="${value}" ${value === state.settings.theme ? "selected" : ""}>${value[0].toUpperCase() + value.slice(1)}</option>`).join("")}</select></div><label class="setting-row switch-row" for="study"><span>Hide translations<small>Tap a line to reveal it.</small></span><span class="switch-target"><input id="study" type="checkbox" role="switch" ${state.settings.study ? "checked" : ""}></span></label></section>
-  <section class="setting-section"><h2>Your songs</h2><label class="setting-row switch-row cache-setting" for="cache"><span>Save lyrics offline<small>Only for lyrics and translations you’re permitted to keep.</small></span><span class="switch-target"><input id="cache" type="checkbox" role="switch" ${state.settings.cache ? "checked" : ""}></span></label><button class="action-row" data-action="export-library">Export library backup ${icon("download")}</button><button class="action-row" data-action="import-library">Import a backup ${icon("upload")}</button><input type="file" id="import-file" accept="application/json,.json" hidden><p class="storage-summary">${plural(saved, "song")} saved offline · ${plural(favorites, "favorite")}. Kept in this browser only.${db.storage.persistent ? "" : " <strong>This browser is blocking storage, so changes last only until you close this tab.</strong>"}</p></section>
+  return `<div class="top-bar"><a class="back-button" href="#search">${icon("back")} Back</a></div><h1 class="page-title">Settings</h1><div class="settings-grid">
+  <section class="setting-section" aria-label="Reading"><div class="setting-row"><label for="theme">Appearance</label><select id="theme">${[["system", "Automatic"], ["light", "Light"], ["dark", "Dark"]].map(([value, name]) => `<option value="${value}" ${value === state.settings.theme ? "selected" : ""}>${name}</option>`).join("")}</select></div><div class="setting-row"><label for="font-size">Text size</label><span class="size-range"><span aria-hidden="true">A</span><input id="font-size" type="range" min="15" max="30" value="${state.settings.font}"><span aria-hidden="true">A</span></span></div><p class="size-sample" aria-hidden="true">Abro la ventana al día</p><label class="setting-row switch-row cache-setting" for="cache"><span>Read offline<small>Keeps lyrics you open in this browser. Only keep lyrics you’re allowed to.</small></span><span class="switch-target"><input id="cache" type="checkbox" role="switch" ${state.settings.cache ? "checked" : ""}></span></label></section>
   ${modelList()}
-  <details class="setting-section disclosure" data-keep="clear-data"><summary>Clear data</summary><button class="action-row" data-action="clear-recent">Clear recent searches</button><button class="action-row" data-action="clear-cache">Clear lyrics & translations</button><button class="action-row" data-action="clear-models">Remove downloaded language models</button><button class="action-row danger" data-action="delete-all">Delete library & history</button></details>
-  <details class="setting-section disclosure" data-keep="about"><summary>About Lyrica & privacy</summary><div class="about-content"><p>Search and metadata come from Apple’s iTunes API. Lyrics come from LRCLIB. Availability does not grant copyright or redistribution rights. Only paste or store material you’re authorized to use.</p><p>Spanish, Arabic, and French → English can run privately in your browser using downloadable OPUS-MT translation models. Choose the original language, then download its model when prompted (about 110–120 MB per language, plus a shared 23 MB engine). The default In context style translates related lines together to preserve meaning. Reader options, under Fix lyrics or translation, lets you compare Line by line or retranslate older saved text. Compact models can still miss idioms, dialect and poetry. Speed and memory use depend on your phone. Models are saved in this browser and reused. Browsers may still clear site data after a long time unused (Safari does so after about a week unless Lyrica is added to your Home Screen); you can remove them under Clear data. Supported desktop browsers may use their built-in translator instead. Apple Translation is exclusive to the native iPhone app.</p><p>Queries go directly to Apple, and recording metadata goes directly to LRCLIB. Language models download from Hugging Face; your lyric text is processed locally and is not sent there. Lyrica has no analytics, accounts, server, paid API, or cloud sync. Only the application shell is cached automatically; lyric storage is opt-in. Clearing browser data removes your library, so export a backup first. Browser-managed translation models are managed by the browser.</p><p><a href="${PRIVACY_URL}" target="_blank" rel="noopener">Privacy policy</a> · <a href="${SUPPORT_URL}" target="_blank" rel="noopener">Support</a></p><a class="plain" href="https://github.com/Kerollosl/lyrica" target="_blank" rel="noopener">iPhone app and source on GitHub ${icon("external")}</a></div></details></div>`;
+  <section class="setting-section" aria-label="Your songs"><button class="action-row" data-action="export-library">Back up songs</button><button class="action-row" data-action="import-library">Restore a backup</button><input type="file" id="import-file" accept="application/json,.json" hidden><button class="action-row danger" data-action="delete-all">Delete all songs</button></section>
+  <p class="storage-summary">${plural(state.songs.length, "song")}, ${plural(favorites, "favorite")}. Kept only in this browser.${db.storage.persistent ? "" : " <strong>This browser is blocking storage, so changes last only until you close this tab.</strong>"}</p>
+  <details class="setting-section disclosure" data-keep="about"><summary>About & privacy</summary><div class="about-content"><p>Search and metadata come from Apple’s iTunes API. Lyrics come from LRCLIB. Availability does not grant copyright or redistribution rights. Only paste or store material you’re authorized to use.</p><p>Spanish, Arabic, and French → English can run privately in your browser using downloadable OPUS-MT translation models. Lyrica asks before downloading a model (about 110–120 MB per language, plus a shared 23 MB engine). Related lines are translated together to preserve meaning. In a song’s options, under Something wrong?, you can translate line by line or translate again. Compact models can still miss idioms, dialect and poetry. Speed and memory use depend on your phone. Models are saved in this browser and reused. Browsers may still clear site data after a long time unused (Safari does so after about a week unless Lyrica is added to your Home Screen); you can remove them in Settings. Supported desktop browsers may use their built-in translator instead. Apple Translation is exclusive to the native iPhone app.</p><p>Queries go directly to Apple, and recording metadata goes directly to LRCLIB. Language models download from Hugging Face; your lyric text is processed locally and is not sent there. Lyrica has no analytics, accounts, server, paid API, or cloud sync. Only the application shell is cached automatically; lyric storage is opt-in. Clearing browser data removes your library, so export a backup first. Browser-managed translation models are managed by the browser.</p><p><a href="${PRIVACY_URL}" target="_blank" rel="noopener">Privacy policy</a> · <a href="${SUPPORT_URL}" target="_blank" rel="noopener">Support</a></p><a class="plain" href="https://github.com/Kerollosl/lyrica" target="_blank" rel="noopener">iPhone app and source on GitHub ${icon("external")}</a></div></details></div>`;
 }
 
 /* Search ------------------------------------------------------------------ */
@@ -471,7 +498,6 @@ async function search() {
   state.results = [];
   state.error = "";
   state.searched = false;
-  state.artistFilter = "";
   if (!state.query) {
     state.busy = false;
     updateSearchRegion();
@@ -488,7 +514,6 @@ async function search() {
     state.searched = true;
     // A pasted Apple Music link identifies exactly one recording: open it directly.
     if (/^https?:\/\//i.test(state.query) && results.length === 1) {
-      await remember(state.query);
       state.busy = false;
       await openSong(results[0]);
       return;
@@ -506,15 +531,6 @@ async function search() {
     }
   }
 }
-async function remember(query) {
-  if (!query.trim()) return;
-  state.recent = [
-    query,
-    ...state.recent.filter((item) => item !== query),
-  ].slice(0, 8);
-  await db.setPreference("recent", state.recent);
-}
-
 /* Reader ------------------------------------------------------------------ */
 
 async function persist() {
@@ -538,9 +554,7 @@ async function openSong(song, saved, { fromRoute = false } = {}) {
   lyricsController?.abort();
   translationController?.abort();
   revision++;
-  if (fromRoute) {
-    readerOrigin = history.state?.from === "library" ? "library" : "search";
-  } else {
+  if (!fromRoute) {
     // Remember where the reader was opened so Back can return to the same place.
     if (state.page !== "reader") {
       const active = document.activeElement;
@@ -550,11 +564,10 @@ async function openSong(song, saved, { fromRoute = false } = {}) {
         action: main.contains(active) ? active.dataset.action : null,
         index: main.contains(active) ? active.dataset.index : null,
       };
-      readerOrigin = state.page === "library" ? "library" : "search";
     }
     const route = songRoute(song.id);
     if (location.hash !== route)
-      history.pushState({ lyrica: true, from: readerOrigin }, "", route);
+      history.pushState({ lyrica: true }, "", route);
   }
   state.page = "reader";
   state.source = "";
@@ -660,7 +673,6 @@ async function prepare(userGesture = false, force = false) {
   const token = ++revision;
   state.lines = [];
   state.translating = false;
-  state.modelDownload = false;
   state.grouped = false;
   state.message = "";
   state.quiet = false;
@@ -697,11 +709,6 @@ async function prepare(userGesture = false, force = false) {
           ? "Saved translation · Offline."
           : "Translation from this session.";
       state.quiet = true;
-      if (!state.grouped && !reader.song.demo && cachedKey === legacyKey) {
-        state.quiet = false;
-        state.message +=
-          " Use Retranslate in Options to try the updated translator.";
-      }
       render();
       return;
     }
@@ -709,33 +716,29 @@ async function prepare(userGesture = false, force = false) {
     if (token !== revision) return;
     state.status = status;
     if (status === "same") {
-      state.lines = reader.document.text.split("\n");
-      state.message = "The original is already in this language.";
-    } else if (status === "missing")
-      state.message =
-        "This browser can’t translate on your device. Try desktop Chrome, or paste a translation.";
-    else if (status === "source-needed")
-      state.message =
-        "Lyrica couldn’t tell which language this is.";
-    else if (status === "unavailable")
-      state.message =
-        "Lyrica can translate Spanish, Arabic, and French into English here. Pick one of those pairs above, or paste a translation.";
+      state.message = `This song is already in ${languageName(state.target)}.`;
+    } else if (status === "source-needed")
+      state.message = "What language is this song in?";
+    else if (status === "missing" || status === "unavailable")
+      state.message = `This browser can’t translate ${languageName(state.source)} to ${languageName(state.target)}.${
+        supportsModel(state.source, "en")
+          ? ""
+          : " Chrome on a computer knows more languages."
+      }`;
     else if (status === "model-download" && !userGesture) {
-      state.modelDownload = true;
-      state.message =
-        "Translate privately on this device. Free, with one download first: 110–120 MB for this language, plus a shared 23 MB engine.";
+      state.message = "Free and private, after one 140 MB download.";
     } else if (
       status !== "available" &&
       status !== "model-ready" &&
       !userGesture
     )
       state.message =
-        "Translate privately on this device. Free, with one language download first.";
+        "Free and private, after one download.";
     else {
       state.translating = true;
       state.grouped = state.settings.translationStyle === "context";
       state.selected = -1;
-      state.message = "Translating on your device…";
+      state.message = "Translating…";
       render();
       const lines = await translateLines(
         reader.document.text,
@@ -782,7 +785,7 @@ async function prepare(userGesture = false, force = false) {
     if (token !== revision || controller.signal.aborted) return;
     state.lines = [];
     state.quiet = false;
-    state.message = `Translation couldn’t finish. ${error.message} Try again or paste a translation.`;
+    state.message = `Translation couldn’t finish. ${error.message}`;
   } finally {
     if (token === revision) {
       state.translating = false;
@@ -959,28 +962,6 @@ function showDialog(
     }
   };
 }
-function permission(onConfirm) {
-  showDialog(
-    "Save lyrics for offline?",
-    "Lyrics and translations stay in this browser. Turn this on only for material you’re permitted to keep. Favorites work without it, and you can change it in Settings.",
-    "Enable",
-    async () => {
-      state.settings.cache = true;
-      await saveSettings();
-      await onConfirm?.();
-      await persist();
-      render();
-    },
-    {
-      confirmLabel: "Save permitted lyrics",
-      cancelLabel:
-        state.page === "reader" && state.reader?.favorite
-          ? "Keep bookmark only"
-          : "Not now",
-    },
-  );
-}
-
 /* Navigation ---------------------------------------------------------------- */
 
 async function navigate(focus = false) {
@@ -992,9 +973,8 @@ async function navigate(focus = false) {
   const fromReader = state.page === "reader";
   state.translating = false;
   state.busy = false;
-  state.page = ["library", "settings"].includes(location.hash.slice(1))
-    ? location.hash.slice(1)
-    : "search";
+  state.page = location.hash === "#settings" ? "settings" : "search";
+  state.editing = false;
   try {
     await refreshSongs();
     if (state.page === "settings") await refreshModels();
@@ -1056,6 +1036,7 @@ document.addEventListener("input", (event) => {
     state.artistSearch = false;
     // Wait for IME composition to finish before searching.
     if (event.isComposing) return;
+    updateSearchRegion();
     searchController?.abort();
     clearTimeout(debounce);
     debounce = setTimeout(
@@ -1063,63 +1044,34 @@ document.addEventListener("input", (event) => {
       450,
     );
   }
-  if (event.target.id === "library-search") {
-    state.libraryQuery = event.target.value;
-    if (event.isComposing) return;
-    // Only the records change, so the field keeps its caret and composition.
-    const records = document.querySelector("#library-records");
-    if (records) records.innerHTML = libraryRecords();
-  }
   if (event.target.id === "font-size") {
     state.settings.font = Number(event.target.value);
-    document.querySelector("#font-value").textContent =
-      `${state.settings.font}px`;
     saveSettings().catch((error) => toast(error.message));
   }
 });
 document.addEventListener("compositionend", (event) => {
-  if (["song-search", "library-search"].includes(event.target.id))
+  if (event.target.id === "song-search")
     event.target.dispatchEvent(new Event("input", { bubbles: true }));
 });
 document.addEventListener("change", async (event) => {
   try {
     const id = event.target.id,
       value = event.target.value;
-    if (id === "translation-style") {
+    if (id === "source-language" || id === "pick-source") {
       closeReaderOptions();
-      state.settings.translationStyle = value === "lines" ? "lines" : "context";
-      await saveSettings();
-      const key = translationKey(
-        state.source,
-        state.target,
-        state.settings.translationStyle,
-      );
-      await prepare(false, !state.reader?.translations[key]);
-    }
-    if (id === "source-language") {
       state.source = value;
       await prepare();
     }
-    if (id === "target-language") {
-      state.target = value;
-      await prepare();
-    }
-    if (id === "default-language") {
-      state.settings.target = value;
-      await saveSettings();
-    }
+    if (id === "target-language") await readIn(value);
     if (id === "theme") {
       state.settings.theme = value;
       await saveSettings();
     }
-    if (id === "study") {
-      state.settings.study = event.target.checked;
-      await saveSettings();
-    }
     if (id === "cache") {
       if (event.target.checked) {
-        event.target.checked = false;
-        permission();
+        state.settings.cache = true;
+        await saveSettings();
+        toast("Songs you open now can be read offline");
       } else {
         // Turning storage off deletes saved lyrics, so confirm first.
         event.target.checked = true;
@@ -1155,7 +1107,7 @@ async function exportLibrary() {
     app: "lyrica-web",
     version: 1,
     exportedAt: new Date().toISOString(),
-    recent: state.recent,
+    recent: [],
     favoriteArtists: state.favoriteArtists,
     songs,
   };
@@ -1174,7 +1126,7 @@ async function exportLibrary() {
 async function importLibrary(file) {
   if (file.size > 20 * 1024 * 1024)
     throw new Error("That file is too large to be a Lyrica backup.");
-  const { records, withheld, recent, favoriteArtists } = parseBackup(await file.text(), {
+  const { records, withheld, favoriteArtists } = parseBackup(await file.text(), {
     allowContent: state.settings.cache,
   });
   for (const record of records) {
@@ -1191,8 +1143,6 @@ async function importLibrary(file) {
         : record,
     );
   }
-  state.recent = [...new Set([...state.recent, ...recent])].slice(0, 8);
-  await db.setPreference("recent", state.recent);
   for (const name of favoriteArtists)
     if (!hasArtist(state.favoriteArtists, name))
       state.favoriteArtists = toggleArtist(state.favoriteArtists, name);
@@ -1200,10 +1150,18 @@ async function importLibrary(file) {
   await refreshSongs();
   render();
   toast(
-    `Imported ${plural(records.length, "song")}.${withheld ? " Lyrics weren’t imported because offline storage is off." : ""}`,
+    `Imported ${plural(records.length, "song")}.${withheld ? " Lyrics weren’t imported because Read offline is off." : ""}`,
   );
 }
 
+/** One language to read in, everywhere: the home screen and the reader share it. */
+async function readIn(code) {
+  state.target = code;
+  state.settings.target = code;
+  await saveSettings();
+  if (state.page === "reader") await prepare();
+  render();
+}
 /** Actions whose result shows in the lyrics close the options that would cover it. */
 function closeReaderOptions() {
   const menu = document.querySelector(".reader-options");
@@ -1211,12 +1169,6 @@ function closeReaderOptions() {
   const focusInside = menu.contains(document.activeElement);
   menu.open = false;
   if (focusInside) menu.querySelector("summary").focus({ preventScroll: true });
-}
-/** Re-rendered chip rows start at the left; bring the chosen artist back into view. */
-function showPressedChip(region) {
-  const chip = document.querySelector(`${region} .chip[aria-pressed="true"]`);
-  chip?.focus({ preventScroll: true });
-  chip?.scrollIntoView({ block: "nearest", inline: "center" });
 }
 document.addEventListener("click", async (event) => {
   const nav = event.target.closest('a[href^="#"]');
@@ -1227,7 +1179,7 @@ document.addEventListener("click", async (event) => {
     !event.altKey &&
     !event.shiftKey &&
     event.button === 0 &&
-    ["#search", "#library", "#settings"].includes(nav.getAttribute("href")) &&
+    ["#search", "#settings"].includes(nav.getAttribute("href")) &&
     location.hash === nav.getAttribute("href")
   ) {
     event.preventDefault();
@@ -1237,14 +1189,12 @@ document.addEventListener("click", async (event) => {
   const button = event.target.closest("[data-action]");
   if (!button || button.disabled) return;
   const action = button.dataset.action;
-  if (["retranslate", "copy-lyrics", "share"].includes(action))
+  if (["retranslate", "copy-lyrics", "share", "line-by-line"].includes(action))
     closeReaderOptions();
   try {
     if (action === "demo") await openSong(demo.song);
-    if (action === "open-result") {
-      await remember(state.query);
+    if (action === "open-result")
       await openSong(state.results[Number(button.dataset.index)]);
-    }
     if (action === "open-library") {
       const saved = state.songs.find(
         (song) => song.id === button.dataset.index,
@@ -1253,55 +1203,36 @@ document.addEventListener("click", async (event) => {
     }
     if (action === "back") {
       if (history.state?.lyrica) history.back();
-      else location.replace(`#${readerOrigin}`);
+      else location.replace("#search");
     }
-    if (
-      action === "filter-artist" ||
-      action === "library-artist" ||
-      action === "favorite-artist" ||
-      action === "artist-search"
-    ) {
-      const name = button.dataset.artist || "";
-      if (action === "filter-artist") {
-        state.artistFilter = sameArtist(state.artistFilter, name) ? "" : name;
-        updateSearchRegion();
-        showPressedChip("#search-results");
-      }
-      if (action === "library-artist") {
-        state.libraryArtist = sameArtist(state.libraryArtist, name) ? "" : name;
-        document.querySelector("#library-artists").innerHTML = libraryArtists();
-        document.querySelector("#library-records").innerHTML = libraryRecords();
-        showPressedChip("#library-artists");
-      }
-      if (action === "favorite-artist") {
-        state.favoriteArtists = toggleArtist(state.favoriteArtists, name);
-        await db.setPreference("favoriteArtists", state.favoriteArtists);
-        if (state.page === "library")
-          document.querySelector("#library-artists").innerHTML = libraryArtists();
-        else updateSearchRegion();
-        toast(
-          hasArtist(state.favoriteArtists, name)
-            ? `${name} added to favorite artists`
-            : `${name} removed from favorite artists`,
-        );
-      }
-      if (action === "artist-search") {
-        state.query = name;
-        state.artistSearch = true;
-        if (state.page === "search") {
-          render();
-          await search();
-        } else {
-          pendingSearch = true;
-          location.hash = "#search";
-        }
-      }
-    }
-    if (action === "recent") {
-      state.artistSearch = false;
-      state.query = state.recent[Number(button.dataset.index)];
+    if (action === "favorite-artist") {
+      const name = button.dataset.artist;
+      state.favoriteArtists = toggleArtist(state.favoriteArtists, name);
+      await db.setPreference("favoriteArtists", state.favoriteArtists);
       render();
-      await search();
+    }
+    if (action === "artist-search") {
+      state.query = button.dataset.artist;
+      state.artistSearch = true;
+      if (state.page === "search") {
+        render();
+        await search();
+      } else {
+        pendingSearch = true;
+        location.hash = "#search";
+      }
+    }
+    if (action === "clear-search") {
+      state.query = "";
+      state.artistSearch = false;
+      searchController?.abort();
+      clearTimeout(debounce);
+      state.results = [];
+      state.searched = false;
+      state.busy = false;
+      state.error = "";
+      render();
+      document.querySelector("#song-search").focus();
     }
     if (action === "retry-search") await search();
     if (action === "retry-lyrics") await loadLyrics();
@@ -1310,23 +1241,36 @@ document.addEventListener("click", async (event) => {
       revision++;
       state.translating = false;
       state.lines = [];
-      state.message = "Translation stopped. You can retry when you’re ready.";
+      state.message = "Translation stopped.";
       render();
     }
     if (action === "retranslate") await prepare(false, true);
     if (action === "translate") await prepare(true, true);
-    if (action === "choose-source") {
-      const select = document.querySelector("#source-language");
-      select?.focus();
-      try {
-        select?.showPicker?.();
-      } catch {
-        /* Focus alone is enough where pickers can't open programmatically. */
-      }
+    if (action === "use-english") await readIn("en");
+    if (action === "line-by-line") {
+      state.settings.translationStyle =
+        state.settings.translationStyle === "lines" ? "context" : "lines";
+      await saveSettings();
+      const key = translationKey(
+        state.source,
+        state.target,
+        state.settings.translationStyle,
+      );
+      await prepare(false, !state.reader?.translations[key]);
+      render();
     }
-    if (action === "favorites" || action === "history") {
+    if (action === "favorites" || action === "all-songs") {
       state.favorites = action === "favorites";
       render();
+    }
+    if (action === "edit") {
+      state.editing = !state.editing;
+      render();
+    }
+    if (action === "show-all") {
+      state.showAll = true;
+      render();
+      main.querySelectorAll("#library-records .song-row")[SHORT_LIST]?.focus();
     }
     if (action === "highlight") {
       // Selecting text (to copy a phrase) shouldn't also toggle the highlight.
@@ -1359,19 +1303,7 @@ document.addEventListener("click", async (event) => {
       render();
       if (state.reader.favorite)
         document.querySelector(".favorite-button")?.classList.add("pop");
-      // Offer offline storage once; afterwards a favorite is simply a bookmark.
-      if (
-        state.reader.favorite &&
-        !state.settings.cache &&
-        !state.settings.offeredCache
-      ) {
-        state.settings.offeredCache = true;
-        await saveSettings();
-        permission();
-      } else
-        toast(
-          state.reader.favorite ? "Added to favorites" : "Removed from favorites",
-        );
+      // The filled heart shows the result; screen readers hear it from the button.
     }
     if (action === "share") {
       const url = songLink();
@@ -1388,44 +1320,26 @@ document.addEventListener("click", async (event) => {
       await copy(lyricsText(), "Lyrics and translation copied");
     if (action === "close-dialog") requestDialogClose();
     if (action === "discard-draft") dialog.close();
-    if (action === "unfavorite") {
+    if (action === "remove") {
       const record = state.songs.find((song) => song.id === button.dataset.id);
       if (!record) return;
-      const items = [...main.querySelectorAll(".library-item")];
-      const position = items.indexOf(button.closest(".library-item"));
-      await db.putSong({ ...record, favorite: false });
-      await refreshSongs();
-      document.querySelector("#library-records").innerHTML = libraryRecords();
-      const next = main.querySelectorAll(".library-item .song-row")[
-        Math.max(0, position - 1)
-      ];
-      (next || main.querySelector(".segmented .selected"))?.focus();
-      toast(`Removed “${record.song.title}” from favorites`, {
+      const position = [...main.querySelectorAll(".remove-song")].indexOf(button);
+      const show = async () => {
+        await refreshSongs();
+        if (!state.songs.length) state.editing = false;
+        if (state.page === "search") render();
+      };
+      await db.removeSong(record.id);
+      await show();
+      const rest = main.querySelectorAll(".remove-song");
+      (rest[position] || rest[position - 1] || main.querySelector("h1"))?.focus();
+      toast(`Removed “${record.song.title}”`, {
         label: "Undo",
         run: async () => {
-          await db.putSong({ ...record, favorite: true });
-          await refreshSongs();
-          if (state.page === "library") render();
+          await db.putSong(record);
+          await show();
         },
       });
-    }
-    if (action === "remove")
-      showDialog(
-        "Remove this song?",
-        "This removes its bookmark, original lyrics, and translations from this browser.",
-        "Remove",
-        async () => {
-          await db.removeSong(button.dataset.id);
-          await refreshSongs();
-          render();
-        },
-        { confirmLabel: "Remove song" },
-      );
-    if (action === "clear-recent") {
-      state.recent = [];
-      await db.setPreference("recent", []);
-      render();
-      toast("Recent searches cleared");
     }
     if (action === "keep-models") {
       let granted = false;
@@ -1451,36 +1365,27 @@ document.addEventListener("click", async (event) => {
         "Remove models",
         async () => {
           await clearTranslationModels();
+          await refreshModels();
+          render();
           toast("Downloaded models removed.");
         },
         { confirmLabel: "Remove models" },
       );
-    if (action === "clear-cache" || action === "delete-all")
+    if (action === "delete-all")
       showDialog(
-        action === "clear-cache"
-          ? "Clear saved lyrics?"
-          : "Delete library and history?",
-        action === "clear-cache"
-          ? "Original lyrics and translations will be removed. Favorite bookmarks remain."
-          : "All songs, favorites, cached content, and search history will be removed. This cannot be undone. Export a backup first if you might want them later.",
-        "Clear",
+        "Delete all songs?",
+        "This removes every song, favorite, and saved lyric from this browser. It can’t be undone, so back up first if you might want them later.",
+        "Delete all songs",
         async () => {
-          if (action === "clear-cache") await db.clearContent();
-          else {
-            await db.clearSongs();
-            state.recent = [];
-            state.favoriteArtists = [];
-            await db.setPreference("recent", []);
-            await db.setPreference("favoriteArtists", []);
-          }
+          await db.clearSongs();
+          state.favoriteArtists = [];
+          await db.setPreference("favoriteArtists", []);
           await refreshSongs();
           state.reader = null;
           render();
+          toast("All songs deleted");
         },
-        {
-          confirmLabel:
-            action === "clear-cache" ? "Clear content" : "Delete library",
-        },
+        { confirmLabel: "Delete all" },
       );
     if (action === "manual-original") {
       const reader = state.reader;
@@ -1513,7 +1418,7 @@ document.addEventListener("click", async (event) => {
       const lineCount = reader.document.text.split("\n").filter(Boolean).length;
       showDialog(
         "Paste a translation",
-        `Paste a ${languages[state.target]} translation with ${plural(lineCount, "line")}, one for each original line. Blank verse breaks will be preserved.`,
+        `Paste the ${languageName(state.target)} translation with ${plural(lineCount, "line")}, one for each original line. Blank verse breaks will be preserved.`,
         "Use translation",
         async (text) => {
           const lines = alignTranslation(reader.document.text, text);
@@ -1624,6 +1529,11 @@ document.addEventListener("click", (event) => {
     menu.open = false;
 });
 
+for (const type of ["online", "offline"])
+  window.addEventListener(type, () => {
+    if (state.page === "search") render();
+  });
+
 /* Start --------------------------------------------------------------------- */
 
 async function boot() {
@@ -1638,7 +1548,9 @@ async function boot() {
       15,
       Math.min(30, Number(state.settings.font) || 21),
     );
-    state.recent = (await db.preference("recent")) || [];
+    // Earlier versions kept recent searches; the songs themselves replace them.
+    if ((await db.preference("recent"))?.length)
+      await db.setPreference("recent", []);
     state.favoriteArtists = (await db.preference("favoriteArtists")) || [];
     applySettings();
     if (!db.storage.persistent)

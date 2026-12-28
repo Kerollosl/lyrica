@@ -42,7 +42,7 @@ def capture(args):
                     page.route("https://lrclib.net/**", lambda route: route.abort())
                     visit(page)
                     set_theme(page, theme)
-                    navigate(page, "search")
+                    navigate(page, "home")
                     save_permitted_demo(page)
 
                     def take(view):
@@ -51,17 +51,18 @@ def capture(args):
                         screenshot(page, output, name)
                         files.append({"file": name, "view": view, "theme": theme, "viewport": {"width": width, "height": height}})
 
+                    take("home")
+                    save_permitted_demo(page)
                     expect(page.get_by_text(DEMO_FIRST_TRANSLATION, exact=True)).to_be_visible()
                     take("reader")
-                    navigate(page, "library")
+                    page.locator(".reader-options > summary").click()
+                    take("options")
+                    page.keyboard.press("Escape")
+                    navigate(page, "home")
                     expect(page.locator('[data-action="open-library"]')).to_have_count(1)
-                    page.get_by_role("button", name="Favorites", exact=True).click()
-                    take("library")
+                    take("songs")
                     navigate(page, "settings")
                     take("settings")
-                    navigate(page, "search")
-                    expect(page.get_by_role("heading", name="Lyrics, translated")).to_be_visible()
-                    take("search")
                     assert not errors, errors
                     context.close()
         finally:

@@ -1,4 +1,4 @@
-const CACHE = "lyrica-shell-v11";
+const CACHE = "lyrica-shell-v12";
 const RUNTIME = "lyrica-translation-runtime-v1";
 const SHELL = [
   "./",

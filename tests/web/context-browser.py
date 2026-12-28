@@ -1,7 +1,7 @@
 """Context alignment, legacy cache preservation and manual correction checks."""
 import re
 from playwright.sync_api import sync_playwright, expect
-from support import launch, visit, original_api_fixtures, reader_options, assert_no_overflow
+from support import launch, visit, original_api_fixtures, reader_options, search_for, assert_no_overflow
 
 text='Quiero que sepas\nque puedes contar conmigo.\n\nNo te rindas.'
 with sync_playwright() as p:
@@ -34,14 +34,12 @@ with sync_playwright() as p:
       await db.putSong({id:'123',song:{id:123,title:'A test song',artist:'Test Artist',album:'Test Album',duration:180},document:{text,source:'manual',language:'es'},translations:{'es:en':['I want you to know','I can count on you.','',"Don't give up."]},favorite:false,viewed:Date.now()});
     }''',text)
     page.reload()
-    page.get_by_role('searchbox').fill('Test Artist')
-    page.get_by_role('button',name='Search',exact=True).click()
+    search_for(page,'Test Artist')
     page.get_by_role('button',name=re.compile('A test song')).click()
     expect(page.get_by_text('I can count on you.',exact=True)).to_be_visible()
-    expect(page.locator('#translation-status')).to_contain_text('updated translator')
     assert page.evaluate('requests.length')==0
-    reader_options(page).get_by_role('button',name='Retranslate',exact=True).click()
-    page.get_by_role('button',name='Download & translate',exact=True).click()
+    reader_options(page).get_by_role('button',name='Translate again',exact=True).click()
+    page.get_by_role('button',name='Translate to English',exact=True).click()
     expect(page.locator('.lyric-row')).to_have_count(2)
     expect(page.locator('.lyric-row').first.locator('span').first).to_have_text(text.split('\n\n')[0])
     expect(page.locator('.translated').first).to_have_text('I want you to know that you can count on me.')
@@ -50,12 +48,11 @@ with sync_playwright() as p:
     saved=page.evaluate("import('./store.mjs').then(db=>db.getSong('123'))")
     assert saved['translations']['es:en'][1]=='I can count on you.'
     assert saved['translations']['es:en:q2:context'][0]=='I want you to know that you can count on me.'
-    menu=reader_options(page)
-    menu.locator('#translation-style').select_option('lines')
+    reader_options(page).get_by_role('button',name='Translate line by line').click()
     expect(page.locator('.lyric-row')).to_have_count(3)
     expect(page.locator('.translated').nth(1)).to_have_text('you can count on me.')
     count=page.evaluate('requests.length')
-    reader_options(page).locator('#translation-style').select_option('context')
+    reader_options(page).get_by_role('button',name='Translate line by line').click()
     expect(page.locator('.lyric-row')).to_have_count(2)
     assert page.evaluate('requests.length')==count,'cached style switch started inference'
     reader_options(page).get_by_role('button',name='Paste a translation',exact=True).click()

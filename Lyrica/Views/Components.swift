@@ -5,11 +5,10 @@ import LyricaCore
 enum LyricaStyle {
     static let accent = Color("AccentColor")
     static let paper = Color(uiColor: .systemBackground)
-    static let surface = Color(uiColor: .secondarySystemGroupedBackground)
+    static let field = Color(uiColor: .secondarySystemBackground)
     static let ink = Color.primary
     /// The asset keeps secondary text at 5.9:1 (light) and 9:1 (dark); the system secondary label is dimmer.
     static let secondary = Color("SecondaryInk")
-    static let stroke = Color(uiColor: .separator)
     static let accentInk = Color("AccentInk")
 
     /// Shared motion. A little bounce reads as physical without delaying reading.
@@ -20,7 +19,6 @@ enum LyricaStyle {
 
     /// Soft, continuous corners scale with the thing they round.
     static func radius(for size: CGFloat) -> CGFloat { min(max(size * 0.2, 10), 22) }
-    static let cardRadius: CGFloat = 20
     static let rowRadius: CGFloat = 14
 }
 
@@ -34,21 +32,10 @@ struct ProminentActionStyle: ButtonStyle {
         configuration.label
             .font(.body.weight(.semibold))
             .foregroundStyle(LyricaStyle.accentInk)
-            .padding(.horizontal, 20)
-            .frame(minHeight: 50)
-            .background(LyricaStyle.accent, in: RoundedRectangle(cornerRadius: LyricaStyle.rowRadius, style: .continuous))
+            .padding(.horizontal, 24)
+            .frame(minHeight: 52)
+            .background(LyricaStyle.accent, in: Capsule())
             .opacity(isEnabled ? 1 : 0.4)
-            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.96 : 1)
-            .animation(reduceMotion ? nil : LyricaStyle.snappy, value: configuration.isPressed)
-    }
-}
-
-/// Presses sink slightly and spring back. With Reduce Motion the scale is skipped.
-struct PressScaleStyle: ButtonStyle {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
             .scaleEffect(configuration.isPressed && !reduceMotion ? 0.96 : 1)
             .animation(reduceMotion ? nil : LyricaStyle.snappy, value: configuration.isPressed)
     }
@@ -127,84 +114,40 @@ private struct HillShape: Shape {
     }
 }
 
-extension Song {
-    /// Artist and album on one line, the way every list and the reader show them.
-    var byline: String { album.isEmpty ? artist : "\(artist) · \(album)" }
-}
-
+/// Title and artist, with a third line only when something needs telling apart.
 struct SongRow: View {
     let song: Song
-    var offline = false
+    var favorite = false
+    var detail: String?
     @Environment(\.dynamicTypeSize) private var dynamicType
 
     var body: some View {
         HStack(spacing: 14) {
-            ArtworkView(song: song, size: dynamicType.isAccessibilitySize ? 68 : 52)
-            VStack(alignment: .leading, spacing: 3) {
+            ArtworkView(song: song, size: 56)
+            VStack(alignment: .leading, spacing: 2) {
                 Text(song.title).font(.body.weight(.semibold)).foregroundStyle(LyricaStyle.ink)
-                    .fixedSize(horizontal: false, vertical: true)
-                Text(song.byline).font(.subheadline).foregroundStyle(LyricaStyle.secondary)
-                    .lineLimit(dynamicType.isAccessibilitySize ? nil : 1)
-                if offline && dynamicType.isAccessibilitySize { SavedBadge() }
+                Text(song.artist).font(.subheadline).foregroundStyle(LyricaStyle.secondary)
+                if let detail { Text(detail).font(.footnote).foregroundStyle(LyricaStyle.secondary) }
             }
-            Spacer(minLength: 2)
-            if !dynamicType.isAccessibilitySize {
-                if offline {
-                    Image(systemName: "arrow.down.circle.fill")
-                        .foregroundStyle(LyricaStyle.accent)
-                        .accessibilityLabel("Lyrics saved offline")
-                } else if song.duration > 0 {
-                    Text(Duration.seconds(song.duration).formatted(.time(pattern: .minuteSecond)))
-                        .font(.caption.monospacedDigit()).foregroundStyle(LyricaStyle.secondary)
-                }
+            .lineLimit(dynamicType.isAccessibilitySize ? nil : 1)
+            .multilineTextAlignment(.leading)
+            Spacer(minLength: 0)
+            if favorite {
+                Image(systemName: "heart.fill").font(.footnote).foregroundStyle(LyricaStyle.accent)
+                    .accessibilityLabel("Favorite")
             }
         }
-        .padding(.vertical, 4)
         .frame(minHeight: 60)
         .accessibilityElement(children: .combine)
     }
 }
 
-struct SavedBadge: View {
-    var body: some View {
-        Label("Offline", systemImage: "arrow.down.circle.fill")
-            .font(.caption2)
-            .foregroundStyle(LyricaStyle.secondary)
-            .accessibilityLabel("Lyrics saved offline")
-    }
-}
-
-struct SectionHeading: View {
-    let title: String
-    var subtitle: String? = nil
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 5) {
-            Text(title).font(.headline).foregroundStyle(LyricaStyle.ink)
-            if let subtitle { Text(subtitle).font(.subheadline).foregroundStyle(LyricaStyle.secondary) }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .accessibilityAddTraits(.isHeader)
-    }
-}
-
-struct NoticeView: View {
-    let title: String
-    let message: String
-    var symbol = "info.circle"
-
-    var body: some View {
-        HStack(alignment: .top, spacing: 12) {
-            Image(systemName: symbol).font(.body).foregroundStyle(LyricaStyle.secondary)
-                .frame(width: 22).padding(.top, 1).accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 6) {
-                Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(LyricaStyle.ink)
-                Text(message).font(.footnote).foregroundStyle(LyricaStyle.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-        }
-        .padding(.vertical, 8)
-        .frame(maxWidth: .infinity, alignment: .leading)
+extension View {
+    /// Saving can fail quietly in the background; this says so once.
+    func storageAlert(_ message: Binding<String?>) -> some View {
+        alert("Storage issue", isPresented: Binding(get: { message.wrappedValue != nil }, set: { if !$0 { message.wrappedValue = nil } })) {
+            Button("OK") { message.wrappedValue = nil }
+        } message: { Text(message.wrappedValue ?? "") }
     }
 }
 
@@ -213,15 +156,14 @@ struct SongLoadingRows: View {
         VStack(spacing: 0) {
             ForEach(0..<5) { index in
                 HStack(spacing: 14) {
-                    RoundedRectangle(cornerRadius: 10).fill(LyricaStyle.stroke).frame(width: 58, height: 58)
+                    RoundedRectangle(cornerRadius: 11).fill(LyricaStyle.field).frame(width: 56, height: 56)
                     VStack(alignment: .leading, spacing: 9) {
-                        RoundedRectangle(cornerRadius: 4).fill(LyricaStyle.stroke).frame(width: index.isMultiple(of: 2) ? 150 : 120, height: 13)
-                        RoundedRectangle(cornerRadius: 4).fill(LyricaStyle.stroke.opacity(0.7)).frame(width: 95, height: 10)
+                        RoundedRectangle(cornerRadius: 4).fill(LyricaStyle.field).frame(width: index.isMultiple(of: 2) ? 150 : 120, height: 13)
+                        RoundedRectangle(cornerRadius: 4).fill(LyricaStyle.field).frame(width: 95, height: 10)
                     }
                     Spacer()
                 }
                 .padding(.vertical, 10)
-                if index < 4 { Divider().padding(.leading, 86) }
             }
         }
         .accessibilityHidden(true)
