@@ -25,74 +25,50 @@ struct SettingsView: View {
                 }
                 VStack(alignment: .leading, spacing: 14) {
                     HStack {
-                        Text("Lyrics text size")
+                        Text("Text size")
                         Spacer()
                         Text("\(Int(settings.fontSize)) pt").monospacedDigit().foregroundStyle(LyricaStyle.secondary)
                     }
                     Slider(value: $settings.fontSize, in: 14...30, step: 1)
                         .accessibilityLabel("Lyrics text size")
                         .accessibilityValue("\(Int(settings.fontSize)) points")
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("Lyrics text preview")
-                            .font(.system(size: scaledTextSize * settings.fontSize / 18))
-                            .foregroundStyle(.primary)
-                        Text("A preview of your reading size")
-                            .font(.caption)
-                            .foregroundStyle(LyricaStyle.secondary)
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.vertical, 8)
+                    Text("Lyrics look like this")
+                        .font(.system(size: scaledTextSize * settings.fontSize / 18))
+                        .foregroundStyle(.primary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .padding(.vertical, 6)
-            } header: {
-                Text("Reading")
-            } footer: {
-                Text("Your language and text size apply whenever you open a song. Text also follows your iPhone’s accessibility settings.")
-            }
-            .listRowBackground(Color(uiColor: .secondarySystemGroupedBackground))
-
-            Section("Appearance") {
                 Picker(selection: $settings.appearance) {
                     ForEach(AppSettings.Appearance.allCases) { Text($0.title).tag($0) }
                 } label: {
-                    Text("Color theme")
+                    Text("Theme")
                 }
             }
             .listRowBackground(Color(uiColor: .secondarySystemGroupedBackground))
 
             Section {
                 Toggle(isOn: Binding(get: { settings.cacheLyrics }, set: setOfflineCaching)) {
-                    Text("Save permitted lyrics offline")
-                }
-                LabeledContent {
-                    Text("\(songs.filter { $0.document != nil }.count)").monospacedDigit()
-                } label: {
-                    Text("Songs saved offline")
-                }
-                LabeledContent {
-                    Text("\(translations.count)").monospacedDigit()
-                } label: {
-                    Text("Cached translations")
+                    Text("Save lyrics offline")
                 }
                 Toggle(isOn: $settings.keepHistory) {
                     Text("Remember recent searches and songs")
                 }
-                Button("Clear lyrics and translations", role: .destructive) { confirmation = .cache }
-                    .frame(minHeight: 44)
-                Button("Clear recent searches", role: .destructive) { confirmation = .searches }
-                    .frame(minHeight: 44)
-                Button("Delete all local data", role: .destructive) { confirmation = .all }
-                    .frame(minHeight: 44)
+                DisclosureGroup("Clear data") {
+                    Button("Clear recent searches", role: .destructive) { confirmation = .searches }
+                        .frame(minHeight: 44)
+                    Button("Clear lyrics and translations", role: .destructive) { confirmation = .cache }
+                        .frame(minHeight: 44)
+                    Button("Delete all local data", role: .destructive) { confirmation = .all }
+                        .frame(minHeight: 44)
+                }
             } header: {
-                Text("Storage")
+                Text("Your songs")
             } footer: {
-                Text("Offline saving is optional. Turning it off removes saved lyrics and translations, while favorite bookmarks and viewing history stay. Turn off “Remember recent searches and songs” to stop recording new history; favorites and songs saved offline are unaffected. Apple’s language downloads are managed separately in system settings.")
+                Text("\(savedSummary) Save only lyrics and translations you’re permitted to keep. They stay on this iPhone, and turning this off removes them. Favorites and history stay. Manage Apple’s language downloads in the iPhone’s Settings.")
             }
             .listRowBackground(Color(uiColor: .secondarySystemGroupedBackground))
 
             Section("About") {
-                Label("No account or subscription", systemImage: "person.crop.circle")
-                Label("On-device translation", systemImage: "iphone")
                 Link(destination: URL(string: "https://www.apple.com/itunes/")!) {
                     externalLinkLabel("Song metadata · Apple iTunes")
                 }
@@ -111,13 +87,15 @@ struct SettingsView: View {
                     Text("Version")
                 }
                 .frame(minHeight: 44)
-                VStack(alignment: .leading, spacing: 12) {
-                    Text("Lyrics belong to their respective rights holders. Availability varies, and access through LRCLIB does not grant permission to store or redistribute lyrics. Only paste and save material you’re permitted to use. Machine translations may be imperfect.")
-                    Text("Search terms go to Apple. Recording metadata goes to LRCLIB. Lyrics are translated by Apple’s on-device framework; language downloads need an internet connection. Lyrica has no analytics or backend.")
+                DisclosureGroup("Rights and privacy") {
+                    VStack(alignment: .leading, spacing: 12) {
+                        Text("Lyrics belong to their respective rights holders. Availability varies, and access through LRCLIB does not grant permission to store or redistribute lyrics. Only paste and save material you’re permitted to use. Machine translations may be imperfect.")
+                        Text("Search terms go to Apple. Recording metadata goes to LRCLIB. Lyrics are translated by Apple’s on-device framework; language downloads need an internet connection. Lyrica has no analytics or backend.")
+                    }
+                    .font(.footnote)
+                    .foregroundStyle(LyricaStyle.secondary)
+                    .padding(.vertical, 5)
                 }
-                .font(.footnote)
-                .foregroundStyle(LyricaStyle.secondary)
-                .padding(.vertical, 5)
             }
             .listRowBackground(Color(uiColor: .secondarySystemGroupedBackground))
         }
@@ -140,6 +118,11 @@ struct SettingsView: View {
         } message: {
             Text(error ?? "")
         }
+    }
+
+    private var savedSummary: String {
+        let saved = songs.filter { $0.document != nil }.count
+        return "\(saved) \(saved == 1 ? "song" : "songs") and \(translations.count) \(translations.count == 1 ? "translation" : "translations") saved."
     }
 
     private static var versionText: String {

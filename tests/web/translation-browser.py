@@ -2,7 +2,7 @@
 import re
 import sys
 from playwright.sync_api import sync_playwright,expect
-from support import launch,visit,navigate,original_api_fixtures,assert_no_overflow
+from support import launch,visit,navigate,original_api_fixtures,reader_options,clear_data,assert_no_overflow
 with sync_playwright() as p:
  browser=launch(p)
  context=browser.new_context(viewport={'width':390,'height':844},service_workers='block')
@@ -49,7 +49,7 @@ with sync_playwright() as p:
  expect(page.locator('#translation-status')).to_contain_text('Translation from this session')
  assert page.evaluate('modelStarts')==['es','ar','fr']
  # Editing lyrics invalidates translations; cancel an actual pending UI operation.
- page.locator('details.reader-options summary').click()
+ reader_options(page)
  page.get_by_role('button',name='Paste or replace lyrics',exact=True).click()
  page.locator('#manual-text').fill('Un nuevo día\n\nUn nuevo sol')
  page.get_by_role('button',name='Use lyrics',exact=True).click()
@@ -61,7 +61,7 @@ with sync_playwright() as p:
  expect(page.locator('.bilingual-panel')).to_have_class(re.compile('original-only'))
  expect(page.locator('.translated').first).to_have_text('')
  navigate(page,'settings')
- page.get_by_role('button',name='Remove downloaded language models').click()
+ clear_data(page).get_by_role('button',name='Remove downloaded language models').click()
  page.get_by_role('button',name='Remove models',exact=True).click()
  expect(page.locator('dialog')).not_to_be_visible()
  assert not errors,errors

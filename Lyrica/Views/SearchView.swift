@@ -60,9 +60,9 @@ struct SearchView: View {
                         }
                     }
                 } header: {
-                    Text("\(model.results.count) \(model.results.count == 1 ? "result" : "results")")
+                    Text("\(model.results.count) \(model.results.count == 1 ? "song" : "songs")")
                 } footer: {
-                    Text("Check the album and duration to choose the right recording.")
+                    if model.results.count > 1 { Text("Same song more than once? Check the album and length.") }
                 }
             }
         }
@@ -84,36 +84,8 @@ struct SearchView: View {
 
     @ViewBuilder
     private var discovery: some View {
-        Section {
-            Text("Find lyrics by song, artist, or album. You can also paste an Apple Music song link.")
-                .font(.body).foregroundStyle(LyricaStyle.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.vertical, 8)
-        }
-        .listRowBackground(Color.clear)
-
-        Section {
-            NavigationLink {
-                ReaderView(song: DemoContent.song)
-                    .navigationTransition(.zoom(sourceID: "example", in: transitions))
-            } label: {
-                HStack(spacing: 16) {
-                    ArtworkView(song: DemoContent.song, size: dynamicType.isAccessibilitySize ? 72 : 76)
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("Try an example").font(.title3.weight(.bold)).foregroundStyle(.primary)
-                        Text("Read a Spanish verse with included translations.")
-                            .font(.subheadline).foregroundStyle(LyricaStyle.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                }
-                .padding(.vertical, 10)
-                .matchedTransitionSource(id: "example", in: transitions)
-                .accessibilityElement(children: .combine)
-                .accessibilityHint("Opens an original bilingual example")
-            }
-        }
-        .listRowBackground(RoundedRectangle(cornerRadius: LyricaStyle.cardRadius, style: .continuous).fill(LyricaStyle.surface))
-        .listRowInsets(EdgeInsets(top: 8, leading: 20, bottom: 8, trailing: 20))
+        // The introduction and example are for a first visit; after that, recent songs come first.
+        if viewed.isEmpty { introduction }
 
         if !viewed.isEmpty {
             Section("Recently viewed") {
@@ -154,17 +126,49 @@ struct SearchView: View {
         }
     }
 
+    @ViewBuilder
+    private var introduction: some View {
+        Section {
+            Text("Search for a song to read its words next to a translation. You can also paste an Apple Music song link.")
+                .font(.body).foregroundStyle(LyricaStyle.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .listRowBackground(Color.clear)
+
+        Section {
+            NavigationLink {
+                ReaderView(song: DemoContent.song)
+                    .navigationTransition(.zoom(sourceID: "example", in: transitions))
+            } label: {
+                HStack(spacing: 16) {
+                    ArtworkView(song: DemoContent.song, size: dynamicType.isAccessibilitySize ? 72 : 76)
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("See how it works").font(.headline).foregroundStyle(.primary)
+                        Text("A short Spanish song with its translation.")
+                            .font(.subheadline).foregroundStyle(LyricaStyle.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .padding(.vertical, 10)
+                .matchedTransitionSource(id: "example", in: transitions)
+                .accessibilityElement(children: .combine)
+                .accessibilityHint("Opens an original bilingual example")
+            }
+        }
+        .listRowBackground(RoundedRectangle(cornerRadius: LyricaStyle.cardRadius, style: .continuous).fill(LyricaStyle.surface))
+        .listRowInsets(EdgeInsets(top: 8, leading: 20, bottom: 8, trailing: 20))
+    }
+
     private func recentCard(_ record: StoredSong) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             ArtworkView(song: record.song, size: artworkSize)
             Text(record.song.title)
                 .font(.system(.subheadline)).foregroundStyle(.primary)
-                .lineLimit(dynamicType.isAccessibilitySize ? nil : 2)
+                .lineLimit(dynamicType.isAccessibilitySize ? nil : 1)
                 .multilineTextAlignment(.leading)
             Text(record.song.artist)
                 .font(.caption).foregroundStyle(LyricaStyle.secondary)
-                .lineLimit(dynamicType.isAccessibilitySize ? nil : 2)
-            if record.document != nil { SavedBadge() }
+                .lineLimit(dynamicType.isAccessibilitySize ? nil : 1)
         }
         .frame(width: artworkSize, alignment: .leading)
         .accessibilityElement(children: .combine)

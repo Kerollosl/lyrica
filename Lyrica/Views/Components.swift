@@ -127,19 +127,24 @@ private struct HillShape: Shape {
     }
 }
 
+extension Song {
+    /// Artist and album on one line, the way every list and the reader show them.
+    var byline: String { album.isEmpty ? artist : "\(artist) · \(album)" }
+}
+
 struct SongRow: View {
     let song: Song
     var offline = false
     @Environment(\.dynamicTypeSize) private var dynamicType
 
     var body: some View {
-        HStack(spacing: 16) {
-            ArtworkView(song: song, size: dynamicType.isAccessibilitySize ? 68 : 62)
-            VStack(alignment: .leading, spacing: 5) {
+        HStack(spacing: 14) {
+            ArtworkView(song: song, size: dynamicType.isAccessibilitySize ? 68 : 52)
+            VStack(alignment: .leading, spacing: 3) {
                 Text(song.title).font(.body.weight(.semibold)).foregroundStyle(LyricaStyle.ink)
                     .fixedSize(horizontal: false, vertical: true)
-                Text(song.artist).font(.subheadline).foregroundStyle(LyricaStyle.secondary)
-                Text(song.album).font(.caption).foregroundStyle(LyricaStyle.secondary).lineLimit(2)
+                Text(song.byline).font(.subheadline).foregroundStyle(LyricaStyle.secondary)
+                    .lineLimit(dynamicType.isAccessibilitySize ? nil : 1)
                 if offline && dynamicType.isAccessibilitySize { SavedBadge() }
             }
             Spacer(minLength: 2)
@@ -154,8 +159,8 @@ struct SongRow: View {
                 }
             }
         }
-        .padding(.vertical, 8)
-        .frame(minHeight: 64)
+        .padding(.vertical, 4)
+        .frame(minHeight: 60)
         .accessibilityElement(children: .combine)
     }
 }

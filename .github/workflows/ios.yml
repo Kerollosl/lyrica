@@ -46,7 +46,7 @@ jobs:
             -derivedDataPath build \
             -parallel-testing-enabled NO \
             CODE_SIGNING_ALLOWED=NO
-      - name: Capture running search screen
+      - name: Capture running search and reader screens
         # Simulator exports are useful review artifacts, not build/test gates.
         # A stuck CoreSimulator must not consume the full validation timeout.
         timeout-minutes: 3
@@ -62,11 +62,17 @@ jobs:
           xcrun simctl ui "$LYRICA_SIMULATOR_ID" appearance dark
           sleep 2
           xcrun simctl io "$LYRICA_SIMULATOR_ID" screenshot Lyrica-search-dark.png
+          # The example reader ships with its own translations, so it needs no network.
+          xcrun simctl terminate "$LYRICA_SIMULATOR_ID" com.kerollosl.lyrica
+          xcrun simctl ui "$LYRICA_SIMULATOR_ID" appearance light
+          xcrun simctl launch "$LYRICA_SIMULATOR_ID" com.kerollosl.lyrica -LyricaOpenExample
+          sleep 4
+          xcrun simctl io "$LYRICA_SIMULATOR_ID" screenshot Lyrica-reader.png
       - name: Upload running screen
         uses: actions/upload-artifact@v7
         with:
           name: lyrica-search-screen
-          path: Lyrica-search*.png
+          path: Lyrica-*.png
       - name: Print native failure diagnostics
         if: failure()
         run: |

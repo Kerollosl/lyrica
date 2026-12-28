@@ -26,7 +26,7 @@ See [web setup, browser compatibility, tests, and free hosting](web/README.md). 
 
 ## Interface
 
-The web and iOS apps use system fonts, soft light/dark surfaces, blue controls, generous spacing, rounded cards, and spring motion. The iPhone app uses native lists, forms, navigation, and Dynamic Type. Web navigation adapts from a plain header to a phone tab bar; both readers keep original and translated lines aligned.
+The web and iOS apps use system fonts, quiet light/dark surfaces, one list style, and one blue accent. The iPhone app uses native lists, forms, navigation, and Dynamic Type. Web navigation adapts from a plain header to a phone tab bar that steps aside while reading; both readers keep original and translated lines aligned.
 
 [Design system](docs/DESIGN.md) · [UI audit](docs/UI_AUDIT.md) · [24 real web screenshots](docs/web/screenshots/) · [Device acceptance checklist](docs/DEVICE_TESTING.md)
 

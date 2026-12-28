@@ -36,7 +36,7 @@ struct ReaderView: View {
                 // At accessibility sizes the stacked pickers would cover too much of the screen.
                 LazyVStack(alignment: .leading, spacing: 0, pinnedViews: dynamicType.isAccessibilitySize ? [] : [.sectionHeaders]) {
                     songHeader
-                        .padding(.horizontal, 20).padding(.top, 12).padding(.bottom, 20)
+                        .padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 12)
                     Section {
                         readerContent(stacked: stacked)
                             .padding(.horizontal, 16).padding(.top, 12)
@@ -49,6 +49,8 @@ struct ReaderView: View {
         }
         .navigationTitle("Lyrics")
         .navigationBarTitleDisplayMode(.inline)
+        // While reading, the lyrics get the whole screen. Back returns to the tabs.
+        .toolbar(.hidden, for: .tabBar)
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
                 if let url = model.song.appleMusicURL {
@@ -179,13 +181,12 @@ struct ReaderView: View {
     }
 
     private var songHeader: some View {
-        HStack(alignment: .center, spacing: 18) {
-            ArtworkView(song: model.song, size: 76)
-            VStack(alignment: .leading, spacing: 6) {
+        HStack(alignment: .center, spacing: 16) {
+            ArtworkView(song: model.song, size: 64)
+            VStack(alignment: .leading, spacing: 4) {
                 Text(model.song.title).font(.title2.weight(.bold)).foregroundStyle(LyricaStyle.ink)
                     .fixedSize(horizontal: false, vertical: true)
-                Text(model.song.artist).font(.subheadline).foregroundStyle(LyricaStyle.secondary)
-                Text(model.song.album).font(.caption).foregroundStyle(LyricaStyle.secondary)
+                Text(model.song.byline).font(.subheadline).foregroundStyle(LyricaStyle.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 0)
@@ -207,8 +208,9 @@ struct ReaderView: View {
             } else {
                 Group {
                     if stacked {
-                        VStack(alignment: .leading, spacing: 6) {
-                            lyricText(original, language: model.sourceLanguage, translated: false)
+                        VStack(alignment: .leading, spacing: 2) {
+                            // Stacked pairs need a clearer difference than side-by-side columns do.
+                            lyricText(original, language: model.sourceLanguage, translated: false, weight: hasTranslation ? .medium : .regular)
                             if hasTranslation { translationText(translation, concealed: concealed) }
                         }
                     } else {
@@ -268,10 +270,10 @@ struct ReaderView: View {
             .accessibilityHidden(concealed)
     }
 
-    private func lyricText(_ text: String, language: String?, translated: Bool) -> some View {
+    private func lyricText(_ text: String, language: String?, translated: Bool, weight: Font.Weight = .regular) -> some View {
         let rtl = language.map { ReaderLanguage(id: $0).isRTL } ?? false
         return Text(text)
-            .font(.system(size: scaledSize * settings.fontSize / 18, weight: .regular))
+            .font(.system(size: scaledSize * settings.fontSize / 18, weight: weight))
             .foregroundStyle(translated ? LyricaStyle.secondary : LyricaStyle.ink)
             .lineSpacing(5)
             .textSelection(.enabled)
@@ -353,26 +355,15 @@ struct ReaderView: View {
         @Bindable var settings = settings
         return NavigationStack {
             Form {
-                Section("Reading") {
+                Section {
                     Picker("Layout", selection: $layout) { ForEach(ReaderLayout.allCases) { Text($0.title).tag($0) } }
                     LabeledContent("Text size", value: "\(Int(settings.fontSize)) pt")
                     Slider(value: $settings.fontSize, in: 14...30, step: 1)
                         .accessibilityLabel("Lyrics text size")
                         .accessibilityValue("\(Int(settings.fontSize)) points")
-                }
-                Section {
                     Toggle("Hide translations", isOn: $settings.hideTranslations)
-                } header: {
-                    Text("Study")
                 } footer: {
-                    Text("Read the original first, then tap a line to reveal its translation.")
-                }
-                Section("Original language") {
-                    Picker("Language", selection: $model.sourceOverride) {
-                        Text("Detect automatically").tag("auto")
-                        ForEach(languages.including(model.sourceLanguage ?? "es")) { Text($0.name).tag($0.id) }
-                    }
-                    Text("If detection gets a short or multilingual song wrong, choose its main language.").font(.footnote).foregroundStyle(LyricaStyle.secondary)
+                    Text("With translations hidden, tap a line to reveal it.")
                 }
                 Section {
                     if model.document != nil {
