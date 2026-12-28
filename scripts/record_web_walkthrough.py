@@ -87,7 +87,7 @@ def record_scene(browser, scratch, base_url, phone):
     try:
         page.goto(base_url.rstrip("/") + "/")
         page.wait_for_load_state("networkidle")
-        expect(page.get_by_role("heading", name="Search songs", exact=True)).to_be_visible()
+        expect(page.get_by_role("heading", name="Lyrics, translated", exact=True)).to_be_visible()
         page.evaluate("document.fonts.ready")
         def caption(text, hold=1600):
             entries.append((time.monotonic() - started, text))
@@ -104,10 +104,10 @@ def record_scene(browser, scratch, base_url, phone):
         def options():
             details = page.locator("details.reader-options")
             if details.get_attribute("open") is None:
-                click(details.locator("summary"), 250)
+                click(page.get_by_label("Reader options"), 250)
 
         caption("Search by song, artist, or album. Apple Music song links work too.", 2100)
-        click(page.get_by_role("button", name="Open example", exact=True))
+        click(page.get_by_role("button", name="Open example"))
         expect(page.get_by_text("I open the window to the day", exact=True)).to_be_visible()
         if phone:
             caption("On a phone, original and translated lines stack naturally.", 2300)
@@ -121,11 +121,12 @@ def record_scene(browser, scratch, base_url, phone):
             page.mouse.wheel(0, -1500)
             page.wait_for_timeout(500)
             page.locator("#target-language").select_option("en")
-            click(page.get_by_role("button", name="Save favorite", exact=True))
+            click(page.get_by_role("button", name="Favorite", exact=True))
             expect(page.locator("dialog")).to_be_visible()
             caption("A favorite can be a bookmark. Saving permitted lyrics offline is optional.", 2600)
-            click(page.get_by_role("button", name="Enable permitted offline storage", exact=True))
+            click(page.get_by_role("button", name="Save permitted lyrics", exact=True))
             expect(page.locator("dialog")).not_to_be_visible()
+            click(page.locator('[data-action="back"]'))
             click(page.locator('[data-nav="library"]'))
             click(page.get_by_role("button", name="Favorites", exact=True))
             expect(page.locator('[data-action="open-library"]')).to_have_count(1)
@@ -153,7 +154,7 @@ def record_scene(browser, scratch, base_url, phone):
             options()
             click(page.get_by_role("button", name="Larger lyrics", exact=True), 250)
             click(page.get_by_role("button", name="Larger lyrics", exact=True), 250)
-            caption("Reader options adjust text size, layout, and manual lyrics or translations.", 2000)
+            caption("Options adjust text size and layout, hide translations, and copy or share.", 2000)
             click(page.locator('[data-action="layout"]'))
             page.keyboard.press("Escape")
             expect(page.locator(".bilingual-panel")).to_have_class("bilingual-panel stacked")
@@ -165,7 +166,7 @@ def record_scene(browser, scratch, base_url, phone):
             page.locator("#theme").select_option("dark")
             caption("System fonts, clear controls, and light or dark appearance.", 2000)
             click(page.locator('[data-nav="search"]'))
-            click(page.get_by_role("button", name="Open example", exact=True))
+            click(page.get_by_role("button", name="Open example"))
             caption("Original fictional demo lyrics with included translations. Live translation depends on browser support.", 3200)
             minimum = 34
         remaining = minimum - (time.monotonic() - started)

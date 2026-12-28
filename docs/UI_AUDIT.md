@@ -1,5 +1,25 @@
 # Lyrica UI audit
 
+## 2026-12-28 simplification: understandable at a glance
+
+**Direction:** fewer things on every screen, one way to show songs, and lyrics first on phones. `DESIGN.md` records the resulting rules.
+
+| Problem | Change |
+| --- | --- |
+| On phones, Library showed a blank gap of about 270px between its search field and the songs. | Fixed; filters are one compact block. |
+| Search opened with a heading, subtitle, separate button, link hint, keyboard hint, and example card, even for returning users. | One field with its button inside. The introduction and example show on a first visit only; afterwards recent songs come first. |
+| Artist filters wrapped over several rows above the results. | One row that scrolls sideways, with All first. |
+| Songs had three-line cards in search, cards with a floating × in Recent, and an artwork grid in Favorites. | One list style everywhere: title, then artist and album. |
+| Starting a translation was two small text links under a paragraph. | One card with one main button. Routine success messages are announced, not displayed. |
+| The phone reader lost space to a header and a floating tab bar over the lyrics. | The tab bar hides while reading; Back, Favorite, and Options stay pinned. |
+| Reader options listed ten controls at once. | Five common controls; corrections sit under “Fix lyrics or translation”. A bottom sheet on phones. |
+| Settings listed six data actions and three “Not downloaded” rows. | Three short groups; destructive actions sit under “Clear data”. |
+| On narrow phones the Favorite button lost its accessible name. | It is always labelled. |
+| iPhone app | Same changes where they apply: hidden tab bar while reading, first-visit example, one list style, shorter options and settings. |
+| Code | `web/style.css` had a base layer and a restyle layer on top of it (3,073 lines). It is one layer now. |
+
+---
+
 ## 2026-11-09 restyle: soft modern, springy
 
 **Direction (changed):** the earlier flat, compact look is replaced by a soft modern one: larger radii, three elevation levels, tonal surfaces, a floating phone tab bar, generous type and spacing, and spring motion. `PRODUCT.md` records the product context; `DESIGN.md` records the visual rules.

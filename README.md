@@ -26,7 +26,7 @@ See [web setup, browser compatibility, tests, and free hosting](web/README.md). 
 
 ## Interface
 
-The web and iOS apps use system fonts, soft light/dark surfaces, blue controls, generous spacing, rounded cards, and spring motion. The iPhone app uses native lists, forms, navigation, and Dynamic Type. Web navigation adapts from a plain header to a phone tab bar; both readers keep original and translated lines aligned.
+The web and iOS apps use system fonts, quiet light/dark surfaces, one list style, and one blue accent. The iPhone app uses native lists, forms, navigation, and Dynamic Type. Web navigation adapts from a plain header to a phone tab bar that steps aside while reading; both readers keep original and translated lines aligned.
 
 [Design system](docs/DESIGN.md) · [UI audit](docs/UI_AUDIT.md) · [24 real web screenshots](docs/web/screenshots/) · [Device acceptance checklist](docs/DEVICE_TESTING.md)
 
@@ -34,7 +34,7 @@ The web and iOS apps use system fonts, soft light/dark surfaces, blue controls, 
 
 The older illustrated concepts in `docs/previews/` are historical design studies. The screenshots above are captured from the current running app; original demo lyrics are labeled, and no screenshot demonstrates a model download.
 
-These iPhone captures come from the current build on an iPhone 17 simulator. The example song ships with its own translations, so the reader is shown fully translated even though Apple Translation needs a physical device:
+These iPhone captures, from an iPhone 17 simulator, predate the December 2026 interface simplification; the iOS workflow uploads current ones with each run. The example song ships with its own translations, so the reader is shown fully translated even though Apple Translation needs a physical device:
 
 <p><img src="docs/ios/search-light.png" width="24%" alt="Lyrica iPhone Search in light mode with the example song" /> <img src="docs/ios/reader-light.png" width="24%" alt="Lyrica iPhone bilingual reader in light mode" /> <img src="docs/ios/search-dark.png" width="24%" alt="Lyrica iPhone Search in dark mode" /> <img src="docs/ios/reader-dark.png" width="24%" alt="Lyrica iPhone bilingual reader in dark mode" /></p>
 

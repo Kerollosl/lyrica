@@ -27,19 +27,29 @@ def visit(page, path=""):
 
 def navigate(page, destination):
     link = page.locator(f'[data-nav="{destination}"]')
+    # Phones hide the tab bar while reading, so leave the reader first.
+    if not link.is_visible():
+        page.locator('[data-action="back"]').click()
     link.click()
     # Hash navigation refreshes IndexedDB before rendering. Waiting for any h1
     # can observe the page we are leaving and send keys to a stale screen.
     expect(link).to_have_attribute("aria-current", "page")
-    heading = {"search": "Search songs", "library": "Library", "settings": "Settings"}[destination]
+    heading = {"search": "Lyrics, translated", "library": "Library", "settings": "Settings"}[destination]
     expect(page.get_by_role("heading", name=heading, exact=True)).to_be_visible()
 
 
 def reader_options(page):
-    """Open the native disclosure before interacting with its reader controls."""
+    """Open Options, and its "Fix lyrics or translation" group, before using a control."""
     details = page.locator("details.reader-options")
-    if not details.count():
-        details = page.locator("details", has=page.get_by_text("Reader options", exact=True))
+    for disclosure in [details, page.locator("details.more-options")]:
+        if disclosure.get_attribute("open") is None:
+            disclosure.locator("> summary").click()
+    return details
+
+
+def clear_data(page):
+    """Destructive actions sit behind their own disclosure in Settings."""
+    details = page.locator('details[data-keep="clear-data"]')
     if details.get_attribute("open") is None:
         details.locator("summary").click()
     return details
@@ -89,7 +99,7 @@ def save_permitted_demo(page):
     """Populate history through the real UI, using only the app's original demo."""
     open_demo(page)
     page.get_by_role("button", name="Favorite", exact=True).click()
-    page.get_by_role("button", name="Enable permitted offline storage").click()
+    page.get_by_role("button", name="Save permitted lyrics").click()
     page.locator("dialog").wait_for(state="hidden")
 
 

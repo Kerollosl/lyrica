@@ -66,7 +66,7 @@ Lyrics and translations remain subject to their owners' rights. API access is no
 
 ## Interface and visual review
 
-The interface uses system fonts, neutral light/dark surfaces, blue actions, compact controls, and flat rows with separators. Navigation moves from a plain header to a phone tab bar. Local SVG icons need no external service. The reader retains paired rows, independent RTL direction, keyboard focus, adjustable text, and a manual stacked layout. Lyric text is selectable; clicking a line highlights the pair, arrow keys (or J/K) move between lines, and Ctrl/⌘-C copies the focused pair. **Hide translations** turns the reader into a study aid: translations stay covered until a line is tapped. Reader options group Display (text size, layout, Hide translations), Translation (style, retranslate, paste), and Lyrics (copy, copy link, paste or replace). Favorites distinguish permitted offline content from metadata bookmarks.
+The interface uses system fonts, neutral light/dark surfaces, blue actions, and one list style with hairline separators in a single centred column. Navigation moves from a plain header to a phone tab bar, which hides while reading. Local SVG icons need no external service. The reader retains paired rows, independent RTL direction, keyboard focus, adjustable text, and a manual stacked layout. Lyric text is selectable; clicking a line highlights the pair, arrow keys (or J/K) move between lines, and Ctrl/⌘-C copies the focused pair. **Hide translations** turns the reader into a study aid: translations stay covered until a line is tapped. Reader options lead with text size, Hide translations, layout, copy, and share; translation style, Retranslate, and pasting text sit under **Fix lyrics or translation**. Favorites distinguish permitted offline content from metadata bookmarks.
 
 See the [shared design system](../docs/DESIGN.md), [real screenshot matrix](../docs/web/screenshots/), and [updated MP4](../docs/lyrica-walkthrough.mp4). To regenerate the 24-screen matrix with a local server running:
 
@@ -75,3 +75,7 @@ python3 tests/web/capture.py --output /tmp/lyrica-redesign
 ```
 
 Captures cover Search, Reader, Library, and Settings at 390, 768, and 1440px in light/dark appearance, using only original demo material. Mobile captures show the real viewport and fixed navigation.
+
+## Shareable preview
+
+`python3 scripts/preview/build.py <folder>` builds the same app for hosts that block outside requests, such as a sandboxed page. It swaps the two network modules for original fictional sample songs (`scripts/preview/samples.mjs`) and removes what a sandbox refuses. It stops with an error if the app changed in a way its patches no longer match.
