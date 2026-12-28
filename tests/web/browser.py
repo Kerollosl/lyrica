@@ -160,6 +160,13 @@ def test_search_states(browser):
             route.fulfill(json={"results": []})
 
     page.route("https://itunes.apple.com/**", mock_search)
+    # Search asks the lyrics catalog as well; here it knows one song Apple doesn't.
+    only_lyrics = {
+        "id": 77, "trackName": "Left out song", "artistName": "Test Artist", "albumName": "", "duration": 180,
+        "instrumental": False, "plainLyrics": "Una palabra pequeña",
+    }
+    page.route("https://lrclib.net/api/search**", lambda route: route.fulfill(json=[only_lyrics] if "Left+out" in route.request.url else []))
+    page.route("https://lrclib.net/api/get/77", lambda route: route.fulfill(json=only_lyrics))
     visit(page)
     page.keyboard.press("/")
     expect(page.locator("#song-search")).to_be_focused()
@@ -182,6 +189,24 @@ def test_search_states(browser):
     expect(page.get_by_text("Couldn’t connect.", exact=False)).to_be_visible(timeout=10000)
     page.get_by_role("button", name="Try again", exact=True).click()
     expect(page.get_by_role("heading", name="No songs found", exact=True)).to_be_visible(timeout=10000)
+
+    # Songs Apple's search leaves out still open, and survive a reload.
+    search_for(page, "Left out song")
+    page.get_by_role("button", name=re.compile("Left out song")).click()
+    expect(page.get_by_text("Una palabra pequeña", exact=True)).to_be_visible()
+    page.reload()
+    expect(page.get_by_text("Una palabra pequeña", exact=True)).to_be_visible()
+    navigate(page, "home")
+
+    # An album link offers its songs, even with the words Apple Music shares around it.
+    page.unroute("https://itunes.apple.com/**")
+    page.route("https://itunes.apple.com/lookup**", lambda route: route.fulfill(json={"results": [
+        {"wrapperType": "collection", "collectionName": "Test Album"},
+        *[{"kind": "song", "trackId": 500 + n, "trackName": f"Track {n}", "artistName": "Test Artist",
+           "collectionName": "Test Album", "trackTimeMillis": 180000} for n in (1, 2)],
+    ]}))
+    search_for(page, "Test Album by Test Artist https://music.apple.com/us/album/test-album/500")
+    expect(page.locator('[data-action="open-result"]')).to_have_count(2)
 
     # Invalid links are rejected locally, without a web scrape.
     search_for(page, "https://example.com/album/123")
@@ -278,6 +303,7 @@ def test_compact_layout_and_forced_colors(browser):
         "artistName": "Artist" * 40,
         "collectionName": "Album" * 40,
     }
+    page.route("https://lrclib.net/**", lambda route: route.fulfill(json=[]))
     page.route(
         "https://itunes.apple.com/**",
         lambda route: route.fulfill(json={"results": [{

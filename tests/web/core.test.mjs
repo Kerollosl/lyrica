@@ -3,7 +3,10 @@ import assert from "node:assert/strict";
 import {
   cleanLyrics,
   appleReference,
+  linkIn,
   matchRecording,
+  recordScore,
+  titleParts,
   alignTranslation,
   storageRecord,
   demo,
@@ -14,14 +17,31 @@ test("timestamps and metadata are stripped while verses survive", () =>
     cleanLyrics("[ar:Artist]\r\n[00:01.20]Hola\r\n\r\n[01:00]Mundo"),
     "Hola\n\nMundo",
   ));
-test("Apple song URLs resolve identifiers and storefronts", () =>
+test("Apple links resolve what they point to, wherever they were pasted", () => {
   assert.deepEqual(
-    appleReference("https://music.apple.com/es/album/a/123?i=456"),
-    { id: 456, country: "ES" },
-  ));
-test("album-only, spoofed hosts and unsafe identifiers are rejected", () => {
+    appleReference("https://music.apple.com/es/album/la-luz-single/123?i=456"),
+    { kind: "song", id: 456, album: 123, country: "ES", words: "la luz" },
+  );
+  const kind = (link) => appleReference(link).kind;
+  assert.equal(kind("https://music.apple.com/us/album/a/123"), "album");
+  assert.equal(kind("https://music.apple.com/us/artist/a/123"), "artist");
+  assert.equal(kind("https://music.apple.com/us/music-video/a/123"), "music-video");
+  assert.equal(kind("https://embed.music.apple.com/us/album/a/123?i=4"), "song");
+  assert.equal(kind("https://itunes.apple.com/us/album/a/id123?i=4&uo=4"), "song");
+  assert.equal(
+    appleReference("https://music.apple.com/eg/song/%D8%AA%D9%85%D9%84%D9%8A/123").words,
+    "تملي",
+  );
+  assert.equal(
+    linkIn("La luz by Example https://music.apple.com/us/song/123"),
+    "https://music.apple.com/us/song/123",
+  );
+  assert.equal(linkIn("music.apple.com/us/song/123"), "https://music.apple.com/us/song/123");
+  assert.equal(linkIn("apple music by example"), "");
+});
+test("playlists, spoofed hosts and unsafe identifiers are rejected", () => {
   for (const url of [
-    "https://music.apple.com/us/album/a/123",
+    "https://music.apple.com/us/playlist/a/pl.123",
     "https://music.apple.com.evil.test/song/12",
     "https://music.apple.com/us/song/a/9999999999999999999999",
   ])
@@ -47,14 +67,42 @@ test("matches normalized metadata and prefers plain lyrics", () =>
     matchRecording([{ ...record, syncedLyrics: "[00:01]wrong" }], song).text,
     "Hola\n\nMundo",
   ));
-test("wrong versions, durations and ambiguous lyrics are rejected", () => {
-  assert.throws(() =>
-    matchRecording([{ ...record, trackName: "Canción (Live)" }], song),
+test("wrong versions, lengths and artists are rejected", () => {
+  for (const other of [
+    { trackName: "Canción (Live)" },
+    { duration: 240 },
+    { artistName: "Someone else" },
+  ])
+    assert.throws(() => matchRecording([{ ...record, ...other }], song));
+});
+test("transcriptions vote, and only a real disagreement is refused", () => {
+  const odd = { ...record, plainLyrics: "Different" };
+  assert.throws(() => matchRecording([record, odd], song), /conflicting/);
+  const copy = { ...record, plainLyrics: "¡Hola,\nmundo!" };
+  assert.equal(matchRecording([odd, record, copy], song).text, "Hola\n\nMundo");
+  assert.equal(
+    matchRecording([{ ...record, instrumental: true }, record], song).text,
+    "Hola\n\nMundo",
   );
-  assert.throws(() => matchRecording([{ ...record, duration: 210 }], song));
-  assert.throws(() =>
-    matchRecording([record, { ...record, plainLyrics: "Different" }], song),
-  );
+});
+test("credits, title notes, spellings and alphabets don't hide a song", () => {
+  const duet = {
+    ...song,
+    title: "La luz (feat. Someone) [2011 Remaster]",
+    artist: "Artist & Friend",
+  };
+  const fits = (other, target = duet) =>
+    recordScore({ ...record, ...other }, target) !== null;
+  assert.ok(fits({ trackName: "La Luz" }));
+  assert.ok(fits({ trackName: "Artist - La luz", artistName: "Artist, Friend" }));
+  assert.ok(!fits({ trackName: "La luz (Remix)" }));
+  const arabic = { ...song, title: "Tamly Maak", artist: "Amr Diab" };
+  assert.ok(fits({ trackName: "Tamally Maak", artistName: "Amr Diab" }, arabic));
+  assert.ok(!fits({ trackName: "Tamally Maak", artistName: "Amr Diab", duration: 210 }, arabic));
+  assert.ok(fits({ trackName: "Tamly Maak", artistName: "عمرو دياب", duration: 201 }, arabic));
+  assert.ok(!fits({ trackName: "Tamly Maak", artistName: "عمرو دياب", duration: 206 }, arabic));
+  assert.deepEqual(titleParts("Hello - Live at Home").notes, ["live at home"]);
+  assert.equal(titleParts("÷").name, "÷");
 });
 test("manual translations restore blank verses and reject missing lines", () => {
   assert.deepEqual(alignTranslation("Hola\n\nMundo", "Hello\nWorld"), [

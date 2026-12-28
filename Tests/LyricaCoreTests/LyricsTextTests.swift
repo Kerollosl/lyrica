@@ -21,4 +21,9 @@ final class LyricsTextTests: XCTestCase {
         XCTAssertEqual(LyricsText.normalized("CORAZÓN!"), LyricsText.normalized("Corazon"))
         XCTAssertNotEqual(LyricsText.normalized("Corazon (Live)"), LyricsText.normalized("Corazon"))
     }
+
+    func testArabicSpellingVariantsMatch() {
+        XCTAssertEqual(LyricsText.normalized("أغنيةُ الحُبّ"), LyricsText.normalized("اغنيه الحب"))
+        XCTAssertEqual(LyricsText.normalized("Don’t Stop & Go"), LyricsText.normalized("dont stop and go"))
+    }
 }

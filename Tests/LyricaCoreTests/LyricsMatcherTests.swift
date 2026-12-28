@@ -30,10 +30,29 @@ final class LyricsMatcherTests: XCTestCase {
         }
     }
 
-    func testConflictingThirdMatchIsNotHiddenByIdenticalReissue() {
-        XCTAssertThrowsError(try LyricsMatcher.best([record(), record(id: 2), record(id: 3, plain: "Different words")], for: song)) {
-            XCTAssertEqual($0 as? LyricaError, .ambiguousLyrics)
-        }
+    func testAgreeingTranscriptionsOutvoteAnOddOne() throws {
+        let best = try LyricsMatcher.best([record(id: 3, plain: "Different words"), record(), record(id: 2, plain: "Hola,\nmundo!")], for: song)
+        XCTAssertEqual(best.id, 1)
+    }
+
+    func testCreditsAndTitleNotesDoNotHideASong() {
+        let duet = Song(id: 2, title: "La luz (feat. Someone) [2011 Remaster]", artist: "Example & Friend", album: "", duration: 200)
+        XCTAssertNotNil(LyricsMatcher.score(record(title: "La Luz", artist: "Example"), for: duet))
+        XCTAssertNotNil(LyricsMatcher.score(record(title: "Example - La luz", artist: "Example, Friend"), for: duet))
+        XCTAssertNil(LyricsMatcher.score(record(title: "La luz (Remix)", artist: "Example"), for: duet))
+        XCTAssertNil(LyricsMatcher.score(record(title: "Otra", artist: "Example"), for: duet))
+    }
+
+    func testNearSpellingsAndOtherAlphabetsNeedTheSameLength() {
+        let arabic = Song(id: 3, title: "Tamly Maak", artist: "Amr Diab", album: "", duration: 200)
+        XCTAssertNotNil(LyricsMatcher.score(record(title: "Tamally Maak", artist: "Amr Diab"), for: arabic))
+        XCTAssertNil(LyricsMatcher.score(record(title: "Tamally Maak", artist: "Amr Diab", duration: 210), for: arabic))
+        XCTAssertNotNil(LyricsMatcher.score(record(title: "Tamly Maak", artist: "عمرو دياب", duration: 201), for: arabic))
+        XCTAssertNil(LyricsMatcher.score(record(title: "Tamly Maak", artist: "عمرو دياب", duration: 206), for: arabic))
+    }
+
+    func testInstrumentalCopyDoesNotHideWords() throws {
+        XCTAssertEqual(try LyricsMatcher.best([record(instrumental: true), record(id: 2)], for: song).id, 2)
     }
 
     func testIdenticalReissuesAreSafe() throws {
@@ -52,8 +71,9 @@ final class LyricsMatcherTests: XCTestCase {
         }
     }
 
-    func testMissingDurationNeedsAlbumEvidence() {
-        XCTAssertNil(LyricsMatcher.score(record(album: "Other", duration: 0), for: song))
-        XCTAssertNotNil(LyricsMatcher.score(record(duration: 0), for: song))
+    func testMissingDurationRanksBelowAKnownLength() throws {
+        let unknown = try XCTUnwrap(LyricsMatcher.score(record(album: "Other", duration: 0), for: song))
+        let known = try XCTUnwrap(LyricsMatcher.score(record(album: "Other"), for: song))
+        XCTAssertLessThan(unknown, known)
     }
 }
