@@ -1,5 +1,21 @@
 # Lyrica UI audit
 
+## Second simplification · 28 December 2026
+
+The first pass cleaned each screen but kept the structure, so a newcomer still had to understand the app before using it. This pass changes the structure.
+
+| What confused | What changed |
+| --- | --- |
+| Search and Library showed the same songs in two places, each with its own search | One home screen and one search field |
+| The reading language lived in Settings, and the reader had two language menus | One sentence, “Read songs in English”, shared by home and reader; the song’s own language is stated, not asked |
+| An introduction paragraph explained the app | Two real lines with their translation show it |
+| Artist chips, recent-search chips, offline icons, and an × on every row | Removed; favorite artists remain, added by searching an artist’s name |
+| Tapping the heart opened a permission dialog | The heart only marks a favorite; Read offline is a switch that states its terms |
+| “In context”, “Retranslate”, and “Paste or replace” in the options | “Something wrong?” with plain-language fixes |
+| Untranslatable pairs ended in an instruction | A button to read in English when that works |
+
+**Verification:** 28 web unit tests and 16 browser groups pass locally. Native changes are compiled and tested in CI. The new iPhone screens have not been reviewed by eye or on a device.
+
 ## 2026-12-28 simplification: understandable at a glance
 
 **Direction:** fewer things on every screen, one way to show songs, and lyrics first on phones. `DESIGN.md` records the resulting rules.

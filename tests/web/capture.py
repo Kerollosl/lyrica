@@ -42,26 +42,28 @@ def capture(args):
                     page.route("https://lrclib.net/**", lambda route: route.abort())
                     visit(page)
                     set_theme(page, theme)
-                    navigate(page, "search")
-                    save_permitted_demo(page)
+                    navigate(page, "home")
 
                     def take(view):
+                        # Let a passing message leave, so it never covers the screen.
+                        expect(page.locator("#toast.visible")).to_have_count(0, timeout=10000)
                         assert_no_overflow(page, f"{view} {theme} {width}")
                         name = f"{view}-{theme}-{width}.png"
                         screenshot(page, output, name)
                         files.append({"file": name, "view": view, "theme": theme, "viewport": {"width": width, "height": height}})
 
+                    take("home")
+                    save_permitted_demo(page)
                     expect(page.get_by_text(DEMO_FIRST_TRANSLATION, exact=True)).to_be_visible()
                     take("reader")
-                    navigate(page, "library")
+                    page.locator(".reader-options > summary").click()
+                    take("options")
+                    page.keyboard.press("Escape")
+                    navigate(page, "home")
                     expect(page.locator('[data-action="open-library"]')).to_have_count(1)
-                    page.get_by_role("button", name="Favorites", exact=True).click()
-                    take("library")
+                    take("songs")
                     navigate(page, "settings")
                     take("settings")
-                    navigate(page, "search")
-                    expect(page.get_by_role("heading", name="Lyrics, translated")).to_be_visible()
-                    take("search")
                     assert not errors, errors
                     context.close()
         finally:

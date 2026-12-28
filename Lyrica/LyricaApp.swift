@@ -27,12 +27,9 @@ struct LyricaApp: App {
     }
 }
 
+/// One screen leads to every song, so there are no tabs to choose between.
 struct RootView: View {
     var body: some View {
-        TabView {
-            Tab("Search", systemImage: "magnifyingglass") { NavigationStack { SearchView() } }
-            Tab("Library", systemImage: "books.vertical") { NavigationStack { LibraryView() } }
-            Tab("Settings", systemImage: "slider.horizontal.3") { NavigationStack { SettingsView() } }
-        }
+        NavigationStack { HomeView() }
     }
 }

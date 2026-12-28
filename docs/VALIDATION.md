@@ -18,7 +18,7 @@ Validated on **2026-10-30**. The review preserved the existing service APIs, loc
 
 ## Runtime media
 
-- `docs/web/screenshots/` contains the updated 24-image matrix and capture manifest. Preview images in `docs/web/` are taken from the same app runs.
+- `docs/web/screenshots/` contains the updated 30-image matrix and capture manifest. Preview images in `docs/web/` are taken from the same app runs.
 - `docs/ios/` retains earlier light/dark Search captures, labeled as a previous revision because the latest CI capture timed out before producing images.
 - `docs/lyrica-walkthrough.mp4` is a **74.7-second, 1280×900 H.264** recording of the phone and desktop app. It has captions, no audio, and only original fictional demo lyrics and included examples. It does not claim to demonstrate a translation-model download.
 - `scripts/record_web_walkthrough.py` records the two viewport sizes with fresh browser sessions. `tests/web/capture.py` reproduces the screenshot matrix.

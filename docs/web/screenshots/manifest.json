@@ -1,8 +1,17 @@
 {
-  "capturedAt": "2026-12-28T01:02:22.216802+00:00",
+  "capturedAt": "2026-12-28T01:41:44.268866+00:00",
   "baseURL": "http://127.0.0.1:4173",
   "content": "Real application UI using the original Lyrica Studio bilingual demo; no commercial lyrics or live translation claim.",
   "captures": [
+    {
+      "file": "home-light-390.png",
+      "view": "home",
+      "theme": "light",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      }
+    },
     {
       "file": "reader-light-390.png",
       "view": "reader",
@@ -13,8 +22,17 @@
       }
     },
     {
-      "file": "library-light-390.png",
-      "view": "library",
+      "file": "options-light-390.png",
+      "view": "options",
+      "theme": "light",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      }
+    },
+    {
+      "file": "songs-light-390.png",
+      "view": "songs",
       "theme": "light",
       "viewport": {
         "width": 390,
@@ -31,9 +49,9 @@
       }
     },
     {
-      "file": "search-light-390.png",
-      "view": "search",
-      "theme": "light",
+      "file": "home-dark-390.png",
+      "view": "home",
+      "theme": "dark",
       "viewport": {
         "width": 390,
         "height": 844
@@ -49,8 +67,17 @@
       }
     },
     {
-      "file": "library-dark-390.png",
-      "view": "library",
+      "file": "options-dark-390.png",
+      "view": "options",
+      "theme": "dark",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      }
+    },
+    {
+      "file": "songs-dark-390.png",
+      "view": "songs",
       "theme": "dark",
       "viewport": {
         "width": 390,
@@ -67,12 +94,12 @@
       }
     },
     {
-      "file": "search-dark-390.png",
-      "view": "search",
-      "theme": "dark",
+      "file": "home-light-768.png",
+      "view": "home",
+      "theme": "light",
       "viewport": {
-        "width": 390,
-        "height": 844
+        "width": 768,
+        "height": 1024
       }
     },
     {
@@ -85,8 +112,17 @@
       }
     },
     {
-      "file": "library-light-768.png",
-      "view": "library",
+      "file": "options-light-768.png",
+      "view": "options",
+      "theme": "light",
+      "viewport": {
+        "width": 768,
+        "height": 1024
+      }
+    },
+    {
+      "file": "songs-light-768.png",
+      "view": "songs",
       "theme": "light",
       "viewport": {
         "width": 768,
@@ -103,9 +139,9 @@
       }
     },
     {
-      "file": "search-light-768.png",
-      "view": "search",
-      "theme": "light",
+      "file": "home-dark-768.png",
+      "view": "home",
+      "theme": "dark",
       "viewport": {
         "width": 768,
         "height": 1024
@@ -121,8 +157,17 @@
       }
     },
     {
-      "file": "library-dark-768.png",
-      "view": "library",
+      "file": "options-dark-768.png",
+      "view": "options",
+      "theme": "dark",
+      "viewport": {
+        "width": 768,
+        "height": 1024
+      }
+    },
+    {
+      "file": "songs-dark-768.png",
+      "view": "songs",
       "theme": "dark",
       "viewport": {
         "width": 768,
@@ -139,12 +184,12 @@
       }
     },
     {
-      "file": "search-dark-768.png",
-      "view": "search",
-      "theme": "dark",
+      "file": "home-light-1440.png",
+      "view": "home",
+      "theme": "light",
       "viewport": {
-        "width": 768,
-        "height": 1024
+        "width": 1440,
+        "height": 1050
       }
     },
     {
@@ -157,8 +202,17 @@
       }
     },
     {
-      "file": "library-light-1440.png",
-      "view": "library",
+      "file": "options-light-1440.png",
+      "view": "options",
+      "theme": "light",
+      "viewport": {
+        "width": 1440,
+        "height": 1050
+      }
+    },
+    {
+      "file": "songs-light-1440.png",
+      "view": "songs",
       "theme": "light",
       "viewport": {
         "width": 1440,
@@ -175,9 +229,9 @@
       }
     },
     {
-      "file": "search-light-1440.png",
-      "view": "search",
-      "theme": "light",
+      "file": "home-dark-1440.png",
+      "view": "home",
+      "theme": "dark",
       "viewport": {
         "width": 1440,
         "height": 1050
@@ -193,8 +247,17 @@
       }
     },
     {
-      "file": "library-dark-1440.png",
-      "view": "library",
+      "file": "options-dark-1440.png",
+      "view": "options",
+      "theme": "dark",
+      "viewport": {
+        "width": 1440,
+        "height": 1050
+      }
+    },
+    {
+      "file": "songs-dark-1440.png",
+      "view": "songs",
       "theme": "dark",
       "viewport": {
         "width": 1440,
@@ -204,15 +267,6 @@
     {
       "file": "settings-dark-1440.png",
       "view": "settings",
-      "theme": "dark",
-      "viewport": {
-        "width": 1440,
-        "height": 1050
-      }
-    },
-    {
-      "file": "search-dark-1440.png",
-      "view": "search",
       "theme": "dark",
       "viewport": {
         "width": 1440,

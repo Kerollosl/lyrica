@@ -15,7 +15,7 @@ final class AppSettings {
     enum Appearance: String, CaseIterable, Identifiable {
         case system, light, dark
         var id: String { rawValue }
-        var title: String { rawValue.capitalized }
+        var title: String { self == .system ? "Automatic" : rawValue.capitalized }
         var colorScheme: ColorScheme? {
             switch self {
             case .system: nil
@@ -36,7 +36,7 @@ final class AppSettings {
     var appearance: Appearance {
         didSet { defaults.set(appearance.rawValue, forKey: "appearance") }
     }
-    /// Off until the user explicitly confirms they may store this material.
+    /// Off until the user turns on Read offline in Settings, which says what may be kept.
     var cacheLyrics: Bool {
         didSet { defaults.set(cacheLyrics, forKey: "cacheLyrics") }
     }
@@ -44,13 +44,9 @@ final class AppSettings {
     var hideTranslations: Bool {
         didSet { defaults.set(hideTranslations, forKey: "hideTranslations") }
     }
-    /// Remember recent searches and recently viewed songs. Favorites and songs saved offline are separate choices.
+    /// Remember the songs that were opened. Favorites and songs saved offline are separate choices.
     var keepHistory: Bool {
         didSet { defaults.set(keepHistory, forKey: "keepHistory") }
-    }
-    /// Favoriting offers offline storage once; afterwards a favorite is simply a bookmark.
-    var offeredOfflineStorage: Bool {
-        didSet { defaults.set(offeredOfflineStorage, forKey: "offeredOfflineStorage") }
     }
 
     init(defaults: UserDefaults = .standard) {
@@ -61,7 +57,6 @@ final class AppSettings {
         appearance = Appearance(rawValue: defaults.string(forKey: "appearance") ?? "system") ?? .system
         cacheLyrics = defaults.bool(forKey: "cacheLyrics")
         hideTranslations = defaults.bool(forKey: "hideTranslations")
-        offeredOfflineStorage = defaults.bool(forKey: "offeredOfflineStorage")
         keepHistory = defaults.object(forKey: "keepHistory") as? Bool ?? true
     }
 }

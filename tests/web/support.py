@@ -26,20 +26,22 @@ def visit(page, path=""):
 
 
 def navigate(page, destination):
-    link = page.locator(f'[data-nav="{destination}"]')
-    # Phones hide the tab bar while reading, so leave the reader first.
-    if not link.is_visible():
-        page.locator('[data-action="back"]').click()
-    link.click()
-    # Hash navigation refreshes IndexedDB before rendering. Waiting for any h1
-    # can observe the page we are leaving and send keys to a stale screen.
-    expect(link).to_have_attribute("aria-current", "page")
-    heading = {"search": "Lyrics, translated", "library": "Library", "settings": "Settings"}[destination]
-    expect(page.get_by_role("heading", name=heading, exact=True)).to_be_visible()
+    """Go to "home" or "settings" the way a reader does: Back first, then the gear."""
+    home = page.get_by_role("heading", name="Read songs in", exact=True)
+    if page.locator("html").get_attribute("data-page") != "search":
+        page.locator(".back-button").click()
+        # Settings can sit between the reader and home in the history.
+        page.wait_for_timeout(100)
+        if page.locator("html").get_attribute("data-page") != "search":
+            page.locator(".back-button").click()
+    expect(home).to_be_visible()
+    if destination == "settings":
+        page.locator('[data-nav="settings"]').click()
+        expect(page.get_by_role("heading", name="Settings", exact=True)).to_be_visible()
 
 
 def reader_options(page):
-    """Open Options, and its "Fix lyrics or translation" group, before using a control."""
+    """Open Options, and its "Something wrong?" group, before using a control."""
     details = page.locator("details.reader-options")
     for disclosure in [details, page.locator("details.more-options")]:
         if disclosure.get_attribute("open") is None:
@@ -47,12 +49,10 @@ def reader_options(page):
     return details
 
 
-def clear_data(page):
-    """Destructive actions sit behind their own disclosure in Settings."""
-    details = page.locator('details[data-keep="clear-data"]')
-    if details.get_attribute("open") is None:
-        details.locator("summary").click()
-    return details
+def search_for(page, text):
+    """Results arrive while typing; Enter skips the short wait."""
+    page.get_by_role("searchbox").fill(text)
+    page.get_by_role("searchbox").press("Enter")
 
 
 def original_api_fixtures(page):
@@ -95,12 +95,21 @@ def open_demo(page):
     page.get_by_text(DEMO_FIRST_TRANSLATION, exact=True).wait_for()
 
 
+def allow_offline(page):
+    """Turn on Read offline, the only place lyric storage is enabled."""
+    navigate(page, "settings")
+    page.locator(".cache-setting").click()
+    expect(page.locator("#cache")).to_be_checked()
+    navigate(page, "home")
+
+
 def save_permitted_demo(page):
-    """Populate history through the real UI, using only the app's original demo."""
+    """Populate saved songs through the real UI, using only the app's original demo."""
+    allow_offline(page)
     open_demo(page)
-    page.get_by_role("button", name="Favorite", exact=True).click()
-    page.get_by_role("button", name="Save permitted lyrics").click()
-    page.locator("dialog").wait_for(state="hidden")
+    favorite = page.get_by_role("button", name="Favorite", exact=True)
+    favorite.click()
+    expect(favorite).to_have_attribute("aria-pressed", "true")
 
 
 def screenshot(page, output, name):

@@ -3,13 +3,10 @@ import SwiftData
 
 struct SettingsView: View {
     @Environment(AppSettings.self) private var settings
-    @Environment(LanguageCatalog.self) private var languages
     @Environment(\.modelContext) private var context
     @Query private var songs: [StoredSong]
-    @Query private var translations: [CachedTranslation]
     @State private var confirmation: StorageAction?
     @State private var error: String?
-    @State private var showsPermission = false
     @ScaledMetric(relativeTo: .body) private var scaledTextSize: CGFloat = 18
 
     private var store: LibraryStore { LibraryStore(context: context) }
@@ -18,111 +15,91 @@ struct SettingsView: View {
         @Bindable var settings = settings
         Form {
             Section {
-                Picker(selection: $settings.defaultLanguage) {
-                    ForEach(languages.including(settings.defaultLanguage)) { Text($0.name).tag($0.id) }
-                } label: {
-                    Text("Translate into")
+                Picker("Appearance", selection: $settings.appearance) {
+                    ForEach(AppSettings.Appearance.allCases) { Text($0.title).tag($0) }
                 }
-                VStack(alignment: .leading, spacing: 14) {
-                    HStack {
+                VStack(alignment: .leading, spacing: 6) {
+                    Slider(value: $settings.fontSize, in: 14...30, step: 1) {
                         Text("Text size")
-                        Spacer()
-                        Text("\(Int(settings.fontSize)) pt").monospacedDigit().foregroundStyle(LyricaStyle.secondary)
+                    } minimumValueLabel: {
+                        Image(systemName: "textformat.size.smaller").accessibilityHidden(true)
+                    } maximumValueLabel: {
+                        Image(systemName: "textformat.size.larger").accessibilityHidden(true)
                     }
-                    Slider(value: $settings.fontSize, in: 14...30, step: 1)
-                        .accessibilityLabel("Lyrics text size")
-                        .accessibilityValue("\(Int(settings.fontSize)) points")
-                    Text("Lyrics look like this")
-                        .font(.system(size: scaledTextSize * settings.fontSize / 18))
-                        .foregroundStyle(.primary)
+                    .accessibilityValue("\(Int(settings.fontSize)) points")
+                    Text("Abro la ventana al día")
+                        .font(.system(size: scaledTextSize * settings.fontSize / 18, weight: .semibold))
                         .frame(maxWidth: .infinity, alignment: .leading)
+                        .accessibilityHidden(true)
                 }
                 .padding(.vertical, 6)
-                Picker(selection: $settings.appearance) {
-                    ForEach(AppSettings.Appearance.allCases) { Text($0.title).tag($0) }
-                } label: {
-                    Text("Theme")
-                }
             }
-            .listRowBackground(Color(uiColor: .secondarySystemGroupedBackground))
 
             Section {
-                Toggle(isOn: Binding(get: { settings.cacheLyrics }, set: setOfflineCaching)) {
-                    Text("Save lyrics offline")
-                }
-                Toggle(isOn: $settings.keepHistory) {
-                    Text("Remember recent searches and songs")
-                }
-                DisclosureGroup("Clear data") {
-                    Button("Clear recent searches", role: .destructive) { confirmation = .searches }
-                        .frame(minHeight: 44)
-                    Button("Clear lyrics and translations", role: .destructive) { confirmation = .cache }
-                        .frame(minHeight: 44)
-                    Button("Delete all local data", role: .destructive) { confirmation = .all }
-                        .frame(minHeight: 44)
-                }
-            } header: {
-                Text("Your songs")
+                Toggle("Read offline", isOn: Binding(get: { settings.cacheLyrics }, set: setOfflineCaching))
+                Toggle("Remember songs I open", isOn: $settings.keepHistory)
             } footer: {
-                Text("\(savedSummary) Save only lyrics and translations you’re permitted to keep. They stay on this iPhone, and turning this off removes them. Favorites and history stay. Manage Apple’s language downloads in the iPhone’s Settings.")
+                Text("Read offline keeps the lyrics and translations of songs you open on this iPhone. Only keep lyrics you’re allowed to.")
             }
-            .listRowBackground(Color(uiColor: .secondarySystemGroupedBackground))
 
-            Section("About") {
-                Link(destination: URL(string: "https://www.apple.com/itunes/")!) {
-                    externalLinkLabel("Song metadata · Apple iTunes")
-                }
-                Link(destination: URL(string: "https://lrclib.net")!) {
-                    externalLinkLabel("Lyrics · LRCLIB")
-                }
-                Link(destination: AppLinks.privacyPolicy) {
-                    externalLinkLabel("Privacy Policy")
-                }
-                Link(destination: AppLinks.support) {
-                    externalLinkLabel("Support")
-                }
-                LabeledContent {
-                    Text(Self.versionText).monospacedDigit()
-                } label: {
-                    Text("Version")
-                }
-                .frame(minHeight: 44)
-                DisclosureGroup("Rights and privacy") {
-                    VStack(alignment: .leading, spacing: 12) {
-                        Text("Lyrics belong to their respective rights holders. Availability varies, and access through LRCLIB does not grant permission to store or redistribute lyrics. Only paste and save material you’re permitted to use. Machine translations may be imperfect.")
-                        Text("Search terms go to Apple. Recording metadata goes to LRCLIB. Lyrics are translated by Apple’s on-device framework; language downloads need an internet connection. Lyrica has no analytics or backend.")
-                    }
-                    .font(.footnote)
-                    .foregroundStyle(LyricaStyle.secondary)
-                    .padding(.vertical, 5)
-                }
+            Section {
+                Button("Delete all songs", role: .destructive) { confirmation = .all }
+                    .disabled(songs.isEmpty)
+            } footer: {
+                Text("\(songs.count) \(songs.count == 1 ? "song" : "songs"), kept only on this iPhone.")
             }
-            .listRowBackground(Color(uiColor: .secondarySystemGroupedBackground))
+
+            Section {
+                NavigationLink("About & privacy") { AboutView() }
+            }
         }
-        .scrollContentBackground(.hidden)
-        .background(Color(uiColor: .systemGroupedBackground))
         .navigationTitle("Settings")
-        .alert("Enable offline lyrics?", isPresented: $showsPermission) {
-            Button("Enable") { settings.cacheLyrics = true }
-            Button("Cancel", role: .cancel) { }
-        } message: {
-            Text("Confirm that you’ll only cache lyrics and translations you’re permitted to keep. They stay on this iPhone and can be removed here anytime.")
-        }
-        .confirmationDialog(confirmation?.title ?? "Manage local data", isPresented: Binding(get: { confirmation != nil }, set: { if !$0 { confirmation = nil } }), titleVisibility: .visible) {
+        .navigationBarTitleDisplayMode(.large)
+        .confirmationDialog(confirmation?.title ?? "Your songs", isPresented: Binding(get: { confirmation != nil }, set: { if !$0 { confirmation = nil } }), titleVisibility: .visible) {
             Button(confirmation?.button ?? "Remove", role: .destructive) { performAction() }
         } message: {
             Text(confirmation?.message ?? "")
         }
-        .alert("Storage issue", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
-            Button("OK") { error = nil }
-        } message: {
-            Text(error ?? "")
-        }
+        .storageAlert($error)
     }
 
-    private var savedSummary: String {
-        let saved = songs.filter { $0.document != nil }.count
-        return "\(saved) \(saved == 1 ? "song" : "songs") and \(translations.count) \(translations.count == 1 ? "translation" : "translations") saved."
+    private func setOfflineCaching(_ enabled: Bool) {
+        // Turning storage off deletes saved lyrics, so it asks first. Until confirmed, the toggle stays on.
+        if enabled { settings.cacheLyrics = true } else { confirmation = .disableOffline }
+    }
+
+    private func performAction() {
+        do {
+            switch confirmation {
+            case .all: try store.deleteAll()
+            case .disableOffline: try store.clearCachedContent(); settings.cacheLyrics = false
+            case nil: break
+            }
+        } catch { self.error = error.localizedDescription }
+        confirmation = nil
+    }
+}
+
+/// Where songs and lyrics come from, and what leaves the phone.
+struct AboutView: View {
+    var body: some View {
+        Form {
+            Section {
+                Text("Search terms go to Apple. Song details go to LRCLIB, which supplies the lyrics. Translation happens on this iPhone with Apple’s framework; downloading a language needs a connection. Lyrica has no accounts, analytics, or server.")
+                Text("Lyrics belong to their rights holders. Finding them here doesn’t grant permission to store or share them. Translations can be imperfect.")
+            }
+            Section {
+                Link(destination: URL(string: "https://www.apple.com/itunes/")!) { externalLinkLabel("Song details from Apple iTunes") }
+                Link(destination: URL(string: "https://lrclib.net")!) { externalLinkLabel("Lyrics from LRCLIB") }
+                Link(destination: AppLinks.privacyPolicy) { externalLinkLabel("Privacy Policy") }
+                Link(destination: AppLinks.support) { externalLinkLabel("Support") }
+            }
+            Section {
+                LabeledContent("Version") { Text(Self.versionText).monospacedDigit() }
+            }
+        }
+        .navigationTitle("About & privacy")
+        .navigationBarTitleDisplayMode(.inline)
     }
 
     private static var versionText: String {
@@ -140,55 +117,27 @@ struct SettingsView: View {
         }
         .frame(minHeight: 44)
     }
-
-    private func setOfflineCaching(_ enabled: Bool) {
-        if enabled {
-            showsPermission = true
-        } else {
-            // Turning storage off deletes saved lyrics, so it asks first. Until
-            // confirmed, the toggle stays on.
-            confirmation = .disableOffline
-        }
-    }
-
-    private func performAction() {
-        do {
-            switch confirmation {
-            case .cache: try store.clearCachedContent()
-            case .searches: try store.clearRecentSearches()
-            case .all: try store.deleteAll(); settings.cacheLyrics = false
-            case .disableOffline: try store.clearCachedContent(); settings.cacheLyrics = false
-            case nil: break
-            }
-        } catch { self.error = error.localizedDescription }
-        confirmation = nil
-    }
 }
 
 private enum StorageAction {
-    case cache, searches, all, disableOffline
+    case all, disableOffline
 
     var title: String {
         switch self {
-        case .cache: "Clear downloaded content?"
-        case .searches: "Clear recent searches?"
-        case .all: "Delete all local data?"
-        case .disableOffline: "Turn off offline lyrics?"
+        case .all: "Delete all songs?"
+        case .disableOffline: "Turn off offline reading?"
         }
     }
     var button: String {
         switch self {
-        case .all: "Delete all data"
+        case .all: "Delete all songs"
         case .disableOffline: "Turn off and remove lyrics"
-        default: "Clear"
         }
     }
     var message: String {
         switch self {
-        case .cache: "Removes saved originals and translations. Your favorite bookmarks and viewing history remain."
-        case .searches: "Removes recent search terms. Your library remains."
-        case .all: "Removes favorites, viewing history, search history, lyrics, and translations. This cannot be undone."
-        case .disableOffline: "Saved lyrics and translations will be removed from this iPhone. Favorites and viewing history stay."
+        case .all: "Removes every song, favorite, and saved lyric from this iPhone. This can’t be undone."
+        case .disableOffline: "Saved lyrics and translations will be removed from this iPhone. Your songs and favorites stay."
         }
     }
 }

@@ -20,7 +20,7 @@ Free, private, and on-device. No accounts, subscription, playback, paid API, or 
 
 ## Operating Context
 
-Two surfaces from one repo: a native SwiftUI iPhone app (iOS 18+) and a web PWA (vanilla CSS/JS in `web/`, no build step) hosted free on GitHub Pages. Flows: Search, Reader, Library (favorites and recently viewed), Settings. Web songs have `#song/<id>` URLs. Tests: `tests/web/browser.py`, `tests/web/capture.py`, core and app unit tests, native CI.
+Two surfaces from one repo: a native SwiftUI iPhone app (iOS 18+) and a web PWA (vanilla CSS/JS in `web/`, no build step) hosted free on GitHub Pages. Flows: Home (search and your songs), Reader, Settings. Web songs have `#song/<id>` URLs. Tests: `tests/web/browser.py`, `tests/web/capture.py`, core and app unit tests, native CI.
 
 ## Capabilities and Constraints
 
@@ -37,7 +37,7 @@ Name "Lyrica". The artwork of the recording supplies identity; the interface doe
 
 ## Evidence on Hand
 
-Screenshots in `docs/web/screenshots/` (24) and `docs/ios/` (4), `docs/lyrica-walkthrough.mp4`, `docs/UI_AUDIT.md` (heuristic score 26/40, technical 14/20 at the last review). No testimonials, usage data, or store listing exist; do not invent them.
+Screenshots in `docs/web/screenshots/` (30) and `docs/ios/` (4), `docs/lyrica-walkthrough.mp4`, `docs/UI_AUDIT.md` (heuristic score 26/40, technical 14/20 at the last review). No testimonials, usage data, or store listing exist; do not invent them.
 
 ## Product Principles
 

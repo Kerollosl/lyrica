@@ -83,24 +83,6 @@ final class LibraryStore {
         try context.save()
     }
 
-    func recordSearch(_ query: String) throws {
-        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return }
-        let normalized = trimmed.folding(options: [.caseInsensitive, .diacriticInsensitive],
-                                          locale: Locale(identifier: "en_US_POSIX"))
-        var descriptor = FetchDescriptor<RecentSearch>(predicate: #Predicate { $0.normalizedQuery == normalized })
-        descriptor.fetchLimit = 1
-        if let recent = try context.fetch(descriptor).first {
-            recent.query = trimmed
-            recent.searchedAt = .now
-        } else {
-            context.insert(RecentSearch(query: trimmed, normalizedQuery: normalized))
-        }
-        let ordered = try context.fetch(FetchDescriptor<RecentSearch>(sortBy: [SortDescriptor(\.searchedAt, order: .reverse)]))
-        for old in ordered.dropFirst(12) { context.delete(old) }
-        try context.save()
-    }
-
     func remove(_ song: StoredSong) throws {
         if let document = song.document {
             try removeTranslations(for: document)
@@ -109,6 +91,7 @@ final class LibraryStore {
         try context.save()
     }
 
+    /// Earlier versions kept recent searches. The songs themselves replace them, so old terms are erased.
     func clearRecentSearches() throws {
         try context.delete(model: RecentSearch.self)
         try context.save()
