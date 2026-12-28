@@ -89,6 +89,9 @@ const wait = (ms, signal) =>
     });
   });
 
+export async function songByID(id) {
+  return songs.find((song) => song.id === Number(id));
+}
 export async function searchSongs(query, signal) {
   await wait(250, signal);
   if (/^\d+$/.test(query.split("/").pop()) && query.startsWith("http"))

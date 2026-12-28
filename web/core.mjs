@@ -460,70 +460,32 @@ export function storageRecord(reader, favorite, cache) {
     translations: cache ? reader.translations : {},
   };
 }
-export const demo = {
-  song: {
-    id: "lyrica-original-demo",
-    title: "Donde empieza el día",
-    artist: "Lyrica Studio",
-    album: "An original bilingual example",
-    duration: 0,
-    demo: true,
-  },
-  document: {
-    source: "demo",
-    language: "es",
-    text: "Abro la ventana al día\ny la luz me viene a encontrar.\n\nCada calle guarda una historia,\ncada voz, un nuevo lugar.\n\nSi las palabras son un puente,\nhoy lo vamos a cruzar.",
-  },
-  translations: {
-    "es:en": [
-      "I open the window to the day",
-      "and the light comes to find me.",
-      "",
-      "Every street holds a story,",
-      "every voice, a new place.",
-      "",
-      "If words are a bridge,",
-      "today we will cross it.",
-    ],
-    "es:fr": [
-      "J’ouvre la fenêtre sur le jour",
-      "et la lumière vient me trouver.",
-      "",
-      "Chaque rue garde une histoire,",
-      "chaque voix, un lieu nouveau.",
-      "",
-      "Si les mots sont un pont,",
-      "aujourd’hui nous le traverserons.",
-    ],
-    "es:ar": [
-      "أفتح النافذة للنهار",
-      "فيأتي الضوء ليجدني.",
-      "",
-      "كل شارع يحمل حكاية،",
-      "وكل صوت مكانًا جديدًا.",
-      "",
-      "إن كانت الكلمات جسرًا،",
-      "فسنعبره اليوم.",
-    ],
-    "es:it": [
-      "Apro la finestra al giorno",
-      "e la luce viene a cercarmi.",
-      "",
-      "Ogni strada custodisce una storia,",
-      "ogni voce, un luogo nuovo.",
-      "",
-      "Se le parole sono un ponte,",
-      "oggi lo attraverseremo.",
-    ],
-    "es:pt": [
-      "Abro a janela para o dia",
-      "e a luz vem me encontrar.",
-      "",
-      "Cada rua guarda uma história,",
-      "cada voz, um novo lugar.",
-      "",
-      "Se as palavras são uma ponte,",
-      "hoje vamos atravessá-la.",
-    ],
-  },
-};
+
+/**
+ * The strongest colour in some pixels (RGBA bytes), as a hue and saturation.
+ * Greys count only when there is nothing else, so black-and-white artwork
+ * gives a quiet colour rather than a random one.
+ */
+export function strongestHue(pixels) {
+  const bins = Array.from({ length: 24 }, () => ({ weight: 0, x: 0, y: 0, chroma: 0 }));
+  let total = 0;
+  for (let i = 0; i < pixels.length; i += 4) {
+    const [r, g, b] = [pixels[i], pixels[i + 1], pixels[i + 2]].map((v) => v / 255);
+    const max = Math.max(r, g, b);
+    const chroma = max - Math.min(r, g, b);
+    total++;
+    if (chroma < 0.12) continue;
+    const sector =
+      max === r ? ((g - b) / chroma + 6) % 6 : max === g ? (b - r) / chroma + 2 : (r - g) / chroma + 4;
+    const angle = (sector * Math.PI) / 3;
+    const bin = bins[Math.floor(sector * 4) % 24];
+    bin.weight += chroma * chroma;
+    bin.x += Math.cos(angle) * chroma;
+    bin.y += Math.sin(angle) * chroma;
+    bin.chroma += chroma;
+  }
+  const best = bins.reduce((a, b) => (b.weight > a.weight ? b : a));
+  if (!total || best.chroma / total < 0.015) return { hue: 30, saturation: 14 };
+  const hue = (Math.atan2(best.y, best.x) * 180) / Math.PI;
+  return { hue: Math.round((hue + 360) % 360), saturation: 86 };
+}

@@ -12,9 +12,7 @@ python3 -m http.server 4173 --directory web
 
 Open **http://localhost:4173**. Alternatively, `cd web && npm run dev`. Use HTTP/HTTPS, not `file://`, because modules, IndexedDB, and service workers require an appropriate origin. Localhost is a secure context for supported browser APIs.
 
-Click **Open this example** to immediately test the aligned reader, Arabic RTL, line highlighting, font size, layout switching, and language selection in any modern browser. The demo is original fictional material with included example translations, clearly labeled in the interface. It is not a live translation result or commercial song.
-
-For real music, search by song/artist/album or paste an Apple Music song URL. Select the recording, retrieve its LRCLIB lyrics, and press **Translate to English** (or the language chosen on the home screen). Paste lyrics when they are unavailable. The iTunes storefront defaults to US for text search and respects the URL storefront for links.
+Search by song, artist, or both, or paste an Apple Music link to a song or an album. Open a song to get its lyrics from LRCLIB, then press **Translate to English** (or the language chosen on the home screen). Paste lyrics when none are found. Apple’s US store is used for text search; links use their own store.
 
 ## Translation differences from iOS
 
@@ -50,7 +48,7 @@ python3 tests/web/context-browser.py
 python3 tests/web/models.py
 ```
 
-Domain tests cover URL validation, recording matching/ambiguity, timestamps, line alignment, escaping, opt-in storage, and demo consistency. Browser tests mock external API responses to deterministically exercise search, retrieval, manual translation, highlights, RTL, cached language switching, favorites, persistence, deletion of cached content, dark mode, and mobile overflow. `browser.py` also covers song URLs (refresh, Back/Forward, unknown links), keyboard line navigation, selectable lyric text, copying, Hide translation, one-tap favorites, confirmation before deleting lyrics, Undo, backup export/import, session-only storage, and caret stability while searching. Real iTunes and LRCLIB endpoints were separately checked for CORS support. Real model downloads are not simulated as proof of translation availability.
+Domain tests cover URL validation, recording matching/ambiguity, timestamps, line alignment, escaping, artwork colours, and opt-in storage. Browser tests mock external API responses to deterministically exercise search, retrieval, manual translation, highlights, RTL, cached language switching, favorites, persistence, deletion of cached content, dark mode, and mobile overflow. `browser.py` also covers song URLs (refresh, Back/Forward, unknown links), keyboard line navigation, selectable lyric text, copying, Hide translation, one-tap favorites, confirmation before deleting lyrics, Undo, backup export/import, session-only storage, and caret stability while searching. Real iTunes and LRCLIB endpoints were separately checked for CORS support. Real model downloads are not simulated as proof of translation availability.
 
 ## Free hosting
 
@@ -66,15 +64,15 @@ Lyrics and translations remain subject to their owners' rights. API access is no
 
 ## Interface and visual review
 
-Home is one screen: the sentence “Read songs in English” (tap the language to change it), one search field, and your songs. A first visit shows two real lines with their translation instead of an introduction. The reader keeps paired rows, independent right-to-left direction, keyboard focus, and adjustable text. Clicking a line highlights the pair, arrow keys (or J/K) move between lines, and Ctrl/⌘-C copies the focused pair. The options menu holds text size, **Hide translation** (a study aid: lines stay covered until tapped), copy, share, and more by the artist; corrections sit under **Something wrong?**.
+Home is one screen: the sentence “Read songs in English” (tap the language to change it), one search field, a record, and your songs. The record (`record.mjs`) is drawn with [three.js](vendor/three/README.md); its label shows the reading language, it turns over when that changes, and it can be spun by hand. It loads after the page, draws only while it moves, stays still under reduced motion, and falls back to a flat drawing without WebGL. The typeface is Rubik, served from `fonts/`. The reader keeps paired rows, independent right-to-left direction, keyboard focus, and adjustable text. Clicking a line highlights the pair, arrow keys (or J/K) move between lines, and Ctrl/⌘-C copies the focused pair. The options menu holds text size, **Hide translation** (a study aid: lines stay covered until tapped), copy, share, and more by the artist; corrections sit under **Something wrong?**.
 
-See the [shared design system](../docs/DESIGN.md), [real screenshot matrix](../docs/web/screenshots/), and [updated MP4](../docs/lyrica-walkthrough.mp4). To regenerate the screenshots with a local server running:
+See the [shared design system](../docs/DESIGN.md) and the [screenshots](../docs/web/screenshots/). To regenerate the screenshots with a local server running:
 
 ```sh
 python3 tests/web/capture.py --output /tmp/lyrica-redesign
 ```
 
-Captures cover the first visit, the reader, its options, the home screen with songs, and Settings at 390, 768, and 1440px in light and dark, using only original demo material.
+Captures cover the first visit, the reader, its options, the home screen with songs, and Settings at 390, 768, and 1440px in light and dark, using only the original song in `tests/web/fixture-song.json`.
 
 ## Shareable preview
 

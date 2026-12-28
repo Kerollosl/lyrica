@@ -27,7 +27,7 @@ Run on an iPhone with iOS 18 or later. This is a manual release checklist, not a
 - Opt in only for permitted material. Save and translate a song; relaunch in airplane mode and verify cached originals and translations open.
 - Switch to a cached target offline; confirm it appears immediately. Switch to an uncached target and verify the model/download limitation is clear.
 - Search from the home screen for a song you’ve opened, and filter to favorites. Remove an individual song and confirm its saved translations are also removed.
-- Turn off Read offline and confirm the songs stay listed. Then use Delete all songs and confirm the home screen shows the example again.
+- Turn off Read offline and confirm the songs stay listed. Then use Delete all songs and confirm the home screen shows the full record again. Tap it to spin it, and change the language to turn it over.
 - Change default language, text size, and appearance; relaunch and confirm the choices persist.
 
 ## Release evidence

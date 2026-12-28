@@ -33,11 +33,11 @@ Two surfaces from one repo: a native SwiftUI iPhone app (iOS 18+) and a web PWA 
 
 ## Brand Commitments
 
-Name "Lyrica". The artwork of the recording supplies identity; the interface does not tint itself to match. Original fictional demo lyrics and the "Donde empieza el día" example ship with included translations.
+Name "Lyrica". The artwork of the recording supplies identity, and a song's page takes its hue from it. The record on the home screen is the brand's one playful element. There is no example song in the app; the original song "Donde empieza el día" exists only for tests and captures.
 
 ## Evidence on Hand
 
-Screenshots in `docs/web/screenshots/` (30) and `docs/ios/` (4), `docs/lyrica-walkthrough.mp4`, `docs/UI_AUDIT.md` (heuristic score 26/40, technical 14/20 at the last review). No testimonials, usage data, or store listing exist; do not invent them.
+Screenshots in `docs/web/screenshots/` (30) and `docs/ios/` (4), `docs/UI_AUDIT.md` (heuristic score 26/40, technical 14/20 at the last review). No testimonials, usage data, or store listing exist; do not invent them.
 
 ## Product Principles
 

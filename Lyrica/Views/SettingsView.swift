@@ -53,6 +53,7 @@ struct SettingsView: View {
                 NavigationLink("About & privacy") { AboutView() }
             }
         }
+        .tint(LyricaStyle.accent)
         .navigationTitle("Settings")
         .navigationBarTitleDisplayMode(.large)
         .confirmationDialog(confirmation?.title ?? "Your songs", isPresented: Binding(get: { confirmation != nil }, set: { if !$0 { confirmation = nil } }), titleVisibility: .visible) {
@@ -85,7 +86,7 @@ struct AboutView: View {
     var body: some View {
         Form {
             Section {
-                Text("Search terms go to Apple. Song details go to LRCLIB, which supplies the lyrics. Translation happens on this iPhone with Apple’s framework; downloading a language needs a connection. Lyrica has no accounts, analytics, or server.")
+                Text("What you search for goes to Apple and to LRCLIB, which supplies the lyrics. Translation happens on this iPhone with Apple’s framework; downloading a language needs a connection. Lyrica has no accounts, analytics, or server.")
                 Text("Lyrics belong to their rights holders. Finding them here doesn’t grant permission to store or share them. Translations can be imperfect.")
             }
             Section {
@@ -98,6 +99,7 @@ struct AboutView: View {
                 LabeledContent("Version") { Text(Self.versionText).monospacedDigit() }
             }
         }
+        .tint(LyricaStyle.accent)
         .navigationTitle("About & privacy")
         .navigationBarTitleDisplayMode(.inline)
     }

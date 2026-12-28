@@ -1,4 +1,5 @@
 import test from "node:test";
+import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import {
   cleanLyrics,
@@ -9,9 +10,11 @@ import {
   titleParts,
   alignTranslation,
   storageRecord,
-  demo,
   escapeHTML,
 } from "../../web/core.mjs";
+const demo = JSON.parse(
+  readFileSync(new URL("fixture-song.json", import.meta.url), "utf8"),
+);
 test("timestamps and metadata are stripped while verses survive", () =>
   assert.equal(
     cleanLyrics("[ar:Artist]\r\n[00:01.20]Hola\r\n\r\n[01:00]Mundo"),
@@ -124,9 +127,15 @@ test("metadata bookmarks never retain lyrics or translations without permission"
 });
 test("external metadata is escaped", () =>
   assert.equal(escapeHTML('<script>"&'), "&lt;script&gt;&quot;&amp;"));
-test("all supplied demo languages align with original stanzas", () => {
-  for (const lines of Object.values(demo.translations))
-    assert.equal(lines.length, demo.document.text.split("\n").length);
+test("artwork gives its strongest colour, and greys a quiet one", async () => {
+  const { strongestHue } = await import("../../web/core.mjs");
+  const pixels = (...colors) => colors.flatMap((rgb) => [...rgb, 255]);
+  const { hue, saturation } = strongestHue(
+    pixels([20, 20, 20], [240, 30, 40], [230, 20, 40], [60, 80, 200]),
+  );
+  assert.ok(hue > 345 || hue < 10, `expected red, got ${hue}`);
+  assert.ok(saturation > 50);
+  assert.ok(strongestHue(pixels([0, 0, 0], [128, 128, 128], [255, 255, 255])).saturation < 30);
 });
 
 test("interface counts use English plural forms", async () => {
