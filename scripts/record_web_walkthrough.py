@@ -104,10 +104,10 @@ def record_scene(browser, scratch, base_url, phone):
         def options():
             details = page.locator("details.reader-options")
             if details.get_attribute("open") is None:
-                click(details.locator("summary"), 250)
+                click(page.get_by_label("Reader options"), 250)
 
         caption("Search by song, artist, or album. Apple Music song links work too.", 2100)
-        click(page.get_by_role("button", name="Open example", exact=True))
+        click(page.get_by_role("button", name="Open example"))
         expect(page.get_by_text("I open the window to the day", exact=True)).to_be_visible()
         if phone:
             caption("On a phone, original and translated lines stack naturally.", 2300)
@@ -166,7 +166,7 @@ def record_scene(browser, scratch, base_url, phone):
             page.locator("#theme").select_option("dark")
             caption("System fonts, clear controls, and light or dark appearance.", 2000)
             click(page.locator('[data-nav="search"]'))
-            click(page.get_by_role("button", name="Open example", exact=True))
+            click(page.get_by_role("button", name="Open example"))
             caption("Original fictional demo lyrics with included translations. Live translation depends on browser support.", 3200)
             minimum = 34
         remaining = minimum - (time.monotonic() - started)

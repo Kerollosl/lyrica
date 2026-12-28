@@ -34,7 +34,7 @@ The web and iOS apps use system fonts, quiet light/dark surfaces, one list style
 
 The older illustrated concepts in `docs/previews/` are historical design studies. The screenshots above are captured from the current running app; original demo lyrics are labeled, and no screenshot demonstrates a model download.
 
-These iPhone captures come from the current build on an iPhone 17 simulator. The example song ships with its own translations, so the reader is shown fully translated even though Apple Translation needs a physical device:
+These iPhone captures, from an iPhone 17 simulator, predate the December 2026 interface simplification; the iOS workflow uploads current ones with each run. The example song ships with its own translations, so the reader is shown fully translated even though Apple Translation needs a physical device:
 
 <p><img src="docs/ios/search-light.png" width="24%" alt="Lyrica iPhone Search in light mode with the example song" /> <img src="docs/ios/reader-light.png" width="24%" alt="Lyrica iPhone bilingual reader in light mode" /> <img src="docs/ios/search-dark.png" width="24%" alt="Lyrica iPhone Search in dark mode" /> <img src="docs/ios/reader-dark.png" width="24%" alt="Lyrica iPhone bilingual reader in dark mode" /></p>
 

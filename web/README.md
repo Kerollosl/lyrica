@@ -75,3 +75,7 @@ python3 tests/web/capture.py --output /tmp/lyrica-redesign
 ```
 
 Captures cover Search, Reader, Library, and Settings at 390, 768, and 1440px in light/dark appearance, using only original demo material. Mobile captures show the real viewport and fixed navigation.
+
+## Shareable preview
+
+`python3 scripts/preview/build.py <folder>` builds the same app for hosts that block outside requests, such as a sandboxed page. It swaps the two network modules for original fictional sample songs (`scripts/preview/samples.mjs`) and removes what a sandbox refuses. It stops with an error if the app changed in a way its patches no longer match.
