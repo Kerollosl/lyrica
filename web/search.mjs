@@ -1,4 +1,5 @@
 // Pure search helpers: query cleanup, ranking, and artist bookkeeping.
+import { artistParts, normalize, similarity, titleParts } from "./core.mjs";
 
 const fold = (value) =>
   String(value ?? "")
@@ -40,44 +41,65 @@ export const uniqueSongs = (songs) => [
   ...new Map(songs.map((song) => [song.id, song])).values(),
 ];
 
-/** Order results so exact title/artist matches come first; ties keep Apple's order. */
-export function rankSongs(songs, query) {
+const COVER =
+  /\b(karaoke|tribute|made famous|in the style of|originally performed|lullaby|covers?|renditions?|piano|8 bit|music box|ringtone|kidz bop|workout)\b/;
+const VARIANT =
+  /\b(instrumental|remix|rmx|mix|live|en vivo|sped up|slowed|nightcore|acoustic|demo|version)\b/;
+/** One song however it is titled or credited: used to merge the two catalogs. */
+export const songKey = (song) =>
+  `${titleParts(song.title).name}|${artistParts(song.artist)[0] || ""}`;
+
+/**
+ * Order results. The catalog already ranks by popularity, so its order leads;
+ * matching both title and artist, and having lyrics, move a song up, and covers
+ * or variants nobody asked for move down. `lyrics` maps a song's key to how
+ * many transcriptions exist for it.
+ */
+export function rankSongs(songs, query, lyrics = new Map()) {
   const { title, artist } = splitQuery(query);
-  const whole = fold(query);
+  const text = title && artist ? `${title} ${artist}` : query;
+  const whole = normalize(text);
   const tokens = whole.split(" ").filter(Boolean);
-  const wantTitle = fold(title);
-  const wantArtist = fold(artist);
-  const wantsVariant = /\b(karaoke|tribute|instrumental)\b/.test(whole);
-  const wantsLive = /\blive\b/.test(whole);
-  const score = (song) => {
-    const t = fold(song.title);
-    const a = fold(song.artist);
-    const album = fold(song.album);
-    const titleWords = t.split(" ");
-    let points = 0;
-    if (t === whole) points += 60;
-    if (wantTitle && t === wantTitle) points += 50;
-    if (wantArtist && a.includes(wantArtist)) points += 40;
-    if (a === whole) points += 30;
-    for (const token of tokens) {
-      if (titleWords.includes(token)) points += 6;
-      else if (t.includes(token)) points += 3;
-      if (a.includes(token)) points += 4;
-      if (album.includes(token)) points += 1;
+  const script = /\p{Script=Latin}/u.test(whole)
+    ? /\p{Script=Latin}/u
+    : /(?!\p{Script=Latin})\p{L}/u;
+  // Several results credited to (nearly) this name: the search is for an artist.
+  const isArtist = (song) => similarity(normalize(song.artist), whole) >= 0.8;
+  const artistSearch = songs.slice(0, 40).filter(isArtist).length >= 3;
+  const score = (song, order) => {
+    // Songs only the lyrics catalog has join just below Apple's best matches.
+    const index = Number(song.id) < 0 ? 4 : order;
+    const parts = titleParts(song.title);
+    const name = parts.name.split(" ");
+    const by = normalize(song.artist);
+    const byWords = by.split(" ");
+    const rest = tokens.filter((token) => !name.includes(token));
+    let points = index ? -Math.min(index, 60) * 0.7 : 6;
+    // Apple finds "Tamally Maak" for "تملي معاك"; letters can't be compared then.
+    const comparable = script.test(by + parts.name);
+    points += comparable
+      ? (30 * tokens.filter((t) => name.includes(t) || byWords.includes(t)).length) /
+        Math.max(1, tokens.length)
+      : 48;
+    // The whole search reads as "title", "artist", or "title artist".
+    if (name.every((word) => tokens.includes(word))) {
+      if (!rest.length) points += 15;
+      else if (rest.every((word) => byWords.includes(word))) points += 30;
     }
-    // Studio recordings beat karaoke, tribute, and live versions unless asked for.
-    if (
-      !wantsVariant &&
-      /\b(karaoke|tribute|made famous|instrumental|originally performed)\b/.test(
-        `${t} ${album} ${a}`,
-      )
-    )
-      points -= 25;
-    if (!wantsLive && /\blive\b/.test(`${t} ${album}`)) points -= 8;
+    if (artistSearch && isArtist(song)) points += 45;
+    const label = normalize(`${song.title} ${song.album} ${song.artist}`);
+    const cover = label.match(COVER)?.[0];
+    if (cover && !whole.includes(cover)) points -= 30;
+    const variant = normalize(song.title).match(VARIANT)?.[0];
+    if (variant && !whole.includes(variant)) points -= 10;
+    const known = lyrics.get(songKey(song)) || 0;
+    if (known) points += 5 + (Math.min(known, 6) - 1) * 3;
+    // Tidy titles before "Artist Song" uploads.
+    if (parts.name !== by && parts.name.startsWith(`${by} `)) points -= 12;
     return points;
   };
   return songs
-    .map((song, index) => ({ song, index, points: score(song) }))
+    .map((song, index) => ({ song, index, points: score(song, index) }))
     .sort((a, b) => b.points - a.points || a.index - b.index)
     .map((entry) => entry.song);
 }

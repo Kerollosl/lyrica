@@ -104,7 +104,8 @@ struct HTTPClient: Sendable {
                     do { return try JSONDecoder().decode(type, from: data) }
                     catch { throw LyricaError.invalidResponse }
                 case 404: throw notFoundError
-                case 429:
+                // Apple answers 403, not 429, when it is limiting requests.
+                case let code where code == 429 || (code == 403 && url.host == "itunes.apple.com"):
                     if paced { await RequestPacer.shared.cooldown(host: url.host ?? "", seconds: Self.retryAfter(response)) }
                     throw LyricaError.rateLimited
                 case 500...599 where attempt == 0:

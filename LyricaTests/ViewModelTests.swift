@@ -9,7 +9,7 @@ private struct MissingLyrics: LyricsProviding {
 
 private struct UnexpectedNetworkSearch: SongSearching {
     func search(_ query: String) async throws -> [Song] { throw LyricaError.server(599) }
-    func song(fromAppleMusicURL url: URL) async throws -> Song { throw LyricaError.server(599) }
+    func songs(fromAppleMusicURL url: URL) async throws -> [Song] { throw LyricaError.server(599) }
 }
 
 @MainActor

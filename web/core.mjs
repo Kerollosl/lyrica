@@ -175,61 +175,199 @@ export function cleanLyrics(text) {
     .join("\n")
     .trim();
 }
+/**
+ * A comparison form for titles and names: case, accents, punctuation, "&" vs
+ * "and" and Arabic spelling variants don't tell two songs apart.
+ */
 export const normalize = (text) =>
   String(text || "")
-    .normalize("NFD")
-    .replace(/\p{M}/gu, "")
+    .normalize("NFKD")
+    .replace(/[\p{M}ـ'’‘`´]/gu, "")
     .toLowerCase()
+    .replace(/ى/g, "ي")
+    .replace(/ة/g, "ه")
+    .replace(/&/g, " and ")
     .replace(/[^\p{L}\p{N}]+/gu, " ")
     .trim();
+
+/* Apple Music links ------------------------------------------------------- */
+
+const APPLE_HOST =
+  /^(?:(?:(?:geo|embed|beta|classical)\.)?music|(?:geo\.)?itunes)\.apple\.com$/;
+const LINK =
+  /(?:https?:\/\/|(?<![\p{L}\p{N}.@/-])(?:[a-z]+\.)?(?:music|itunes)\.apple\.com\/)[^\s<>"]*/iu;
+/** The link inside pasted text, or "" when the text is an ordinary search. */
+export function linkIn(text) {
+  const link = String(text || "").match(LINK)?.[0] || "";
+  return link && !/^https?:/i.test(link) ? `https://${link}` : link;
+}
+/**
+ * What an Apple Music link points to. `words` is the readable part of the
+ * link, used to search when Apple's catalog can't look the number up.
+ */
 export function appleReference(input) {
   let url;
   try {
-    url = new URL(input);
+    url = new URL(linkIn(input) || input);
   } catch {
     throw new Error("Paste a complete Apple Music song link.");
   }
   if (
     !["https:", "http:"].includes(url.protocol) ||
-    !["music.apple.com", "geo.music.apple.com", "itunes.apple.com"].includes(
-      url.hostname,
-    )
+    !APPLE_HOST.test(url.hostname)
   )
     throw new Error(
       "Use a song link from music.apple.com, or search by title and artist.",
     );
   const path = url.pathname.split("/").filter(Boolean);
-  const raw =
-    url.searchParams.get("i") ||
-    (path.includes("song") ? path.at(-1)?.replace(/^id/, "") : null);
-  if (
-    !(path.includes("song") || path.includes("album")) ||
-    !/^\d+$/.test(raw || "") ||
-    !Number.isSafeInteger(Number(raw)) ||
-    Number(raw) <= 0
-  )
+  const at = path.findIndex((part) =>
+    /^(song|album|music-video|artist)$/i.test(part),
+  );
+  if (at < 0)
     throw new Error(
-      "This link identifies an album. In Apple Music, choose Share Song instead.",
+      "This link isn’t for a song or album. In Apple Music, open the song and choose Share Song.",
     );
+  const number = (raw) => {
+    const id = Number(/^(?:id)?(\d+)$/.exec(raw || "")?.[1]);
+    return Number.isSafeInteger(id) && id > 0 ? id : null;
+  };
+  const kind = path[at].toLowerCase();
+  const own = number(path.at(-1));
+  const track = number(url.searchParams.get("i"));
+  if (!track && !own)
+    throw new Error("This link is incomplete. Copy it again from Apple Music.");
+  let words = "";
+  if (path.length > at + 1 && !number(path[at + 1])) {
+    try {
+      words = decodeURIComponent(path[at + 1]);
+    } catch {
+      words = path[at + 1];
+    }
+    words = words
+      .replace(/-+/g, " ")
+      .replace(/ (?:single|ep)$/i, "")
+      .trim();
+  }
   return {
-    id: Number(raw),
-    country: /^[a-z]{2}$/i.test(path[0] || "") ? path[0].toUpperCase() : "US",
+    kind: track ? "song" : kind,
+    id: track || own,
+    album: track && kind === "album" ? own : null,
+    country: /^[a-z]{2}$/i.test(path[0]) ? path[0].toUpperCase() : "US",
+    words,
   };
 }
+
+/* Matching lyrics to a recording ------------------------------------------ */
+
+// Notes in a title that don't change the words of the song.
+const SAME_WORDS =
+  /^(?:feat|ft|featuring|with|con|prod|from|de la|music from|theme from)\b|\b(?:remaster(?:ed|izado)?|(?:album|single|original|radio|clean|explicit|main|deluxe|standard|extended|full|international|video|lp|ep) (?:version|edit|mix)|radio|explicit|clean|bonus(?: track)?|deluxe|mono|stereo|official|soundtrack|lyrics?|(?:19|20)\d\d(?: (?:version|mix))?)\b/;
+// Notes that name a recording whose words may differ.
+const VERSION =
+  /\b(live|en vivo|en directo|ao vivo|remix|rmx|mix|acoustic|acustic[oa]|acoustique|instrumental|karaoke|demo|cover|unplugged|sped up|slowed|nightcore|reprise|version|session|spanish|english|french|italian|portuguese|spanglish|part|pt|interlude|intro|outro)\b/;
+
+/** A title split into the song's name and the version notes that matter. */
+export function titleParts(title) {
+  const notes = [];
+  let name = String(title || "")
+    .replace(/[([{（【]([^)\]}）】]*)[)\]}）】]/gu, (whole, note) => {
+      notes.push(note);
+      return " ";
+    })
+    .replace(/\s(?:feat|ft|featuring)\b\.?.*$/iu, " ");
+  // "Title - Remastered 2011": only a recognized note is cut off.
+  const dash = name.match(/^(.+?)\s+[-–—]\s+(.+)$/u);
+  if (dash && (SAME_WORDS.test(normalize(dash[2])) || VERSION.test(normalize(dash[2])))) {
+    name = dash[1];
+    notes.push(dash[2]);
+  }
+  // A title made only of brackets or symbols is its own name.
+  if (!normalize(name)) return { name: normalize(title) || String(title), notes: [] };
+  return {
+    name: normalize(name),
+    display: name.replace(/\s+/g, " ").trim(),
+    notes: notes
+      .map(normalize)
+      .filter((note) => note && VERSION.test(note) && !SAME_WORDS.test(note))
+      .sort(),
+  };
+}
+/** Everyone credited on a recording: "A & B feat. C" is [a, b, c]. */
+export function artistParts(name) {
+  return String(name || "")
+    .split(/\s*(?:[,;/&+،]|\b(?:feat|ft|featuring|with|and|vs)\b\.?|\s[xy]\s)\s*/iu)
+    .map((part) => normalize(part).replace(/^the /, ""))
+    .filter(Boolean);
+}
+const latin = (text) => /\p{Script=Latin}/u.test(text);
+function artistsAgree(a, b) {
+  const plain = (name) => normalize(name).replace(/^the /, "");
+  if (plain(a) === plain(b)) return true;
+  const others = new Set(artistParts(b));
+  return artistParts(a).some((part) => others.has(part));
+}
+/** How alike two short names are, from 0 to 1 (edit distance, ignoring spaces). */
+export function similarity(a, b) {
+  const [first, second] = [a, b].map((name) => [...name.replace(/ /g, "")]);
+  if (!first.length || !second.length) return 0;
+  let row = second.map((_, index) => index + 1);
+  first.forEach((letter, i) => {
+    let corner = i;
+    let left = i + 1;
+    row = row.map((above, j) => {
+      left = Math.min(above + 1, left + 1, corner + (letter === second[j] ? 0 : 1));
+      corner = above;
+      return left;
+    });
+  });
+  return 1 - row.at(-1) / Math.max(first.length, second.length);
+}
+/** How well a lyrics record fits a song, or null when it is another recording. */
 export function recordScore(record, song) {
-  if (
-    normalize(record.trackName) !== normalize(song.title) ||
-    normalize(record.artistName) !== normalize(song.artist)
-  )
-    return null;
+  const theirs = titleParts(record.trackName);
+  const ours = titleParts(song.title);
+  // Uploads are sometimes titled "Artist - Song".
+  const lead = artistParts(record.artistName)
+    .map((name) => `${name} `)
+    .find((name) => theirs.name.startsWith(name));
+  if (theirs.name !== ours.name && lead)
+    theirs.name = theirs.name.slice(lead.length);
+  const spelling = theirs.name === ours.name ? 1 : similarity(theirs.name, ours.name);
+  if (theirs.notes.join("|") !== ours.notes.join("|")) return null;
   const album =
     Boolean(song.album) &&
     normalize(record.albumName) === normalize(song.album);
-  if (record.duration > 0 && song.duration > 0) {
-    const delta = Math.abs(record.duration - song.duration);
-    return delta <= 5 ? 1 + (album ? 0.3 : 0) + (5 - delta) * 0.04 : null;
+  const timed = record.duration > 0 && song.duration > 0;
+  const delta = timed ? Math.abs(record.duration - song.duration) : 0;
+  const exact = normalize(record.artistName) === normalize(song.artist);
+  // "Tamly Maak" and "Tamally Maak": near spellings count only for the same
+  // artist and the same length.
+  if (
+    spelling < 1 &&
+    (spelling < 0.75 ||
+      !timed ||
+      delta > 3 ||
+      !artistsAgree(record.artistName, song.artist))
+  )
+    return null;
+  if (!exact && !artistsAgree(record.artistName, song.artist)) {
+    // The same artist is often written in another alphabet ("Fairuz", "فيروز").
+    // Then the title and an equal length have to identify the recording.
+    if (
+      latin(record.artistName) === latin(song.artist) ||
+      !timed ||
+      delta > 2
+    )
+      return null;
   }
-  return album ? 1.1 : null;
+  if (timed && delta > Math.max(15, song.duration * 0.12)) return null;
+  return (
+    1 +
+    (album ? 0.3 : 0) +
+    (exact ? 0.1 : 0) -
+    (spelling < 1 ? 0.2 : 0) +
+    (timed ? Math.max(0, 5 - delta) * 0.04 - Math.max(0, delta - 5) * 0.02 : -0.2)
+  );
 }
 export function documentFrom(record) {
   if (record.instrumental)
@@ -245,6 +383,19 @@ export function documentFrom(record) {
     );
   return { text, source: "lrclib" };
 }
+/** Share of words two transcriptions have in common, from 0 to 1. */
+function agreement(a, b) {
+  const words = (text) => new Set(normalize(text).split(" "));
+  const [first, second] = [words(a), words(b)];
+  let shared = 0;
+  for (const word of first) if (second.has(word)) shared++;
+  return shared / Math.max(1, Math.min(first.size, second.size));
+}
+/**
+ * Pick the lyrics for a song. The same recording is often transcribed more than
+ * once with small differences, so close candidates vote; only words that truly
+ * disagree, with no majority, are refused.
+ */
 export function matchRecording(records, song) {
   const ranked = records
     .map((record) => ({ record, score: recordScore(record, song) }))
@@ -254,22 +405,30 @@ export function matchRecording(records, song) {
     throw new Error(
       "No confident lyrics match for this recording. Try another recording or paste lyrics.",
     );
-  const best = ranked[0];
-  for (const other of ranked
-    .slice(1)
-    .filter((other) => best.score - other.score < 0.08)) {
-    if (
-      cleanLyrics(best.record.plainLyrics || best.record.syncedLyrics || "") !==
-        cleanLyrics(
-          other.record.plainLyrics || other.record.syncedLyrics || "",
-        ) ||
-      best.record.instrumental !== other.record.instrumental
-    )
-      throw new Error(
-        "Several recordings have conflicting lyrics. Choose another result or paste lyrics for your version.",
-      );
-  }
-  return documentFrom(best.record);
+  const sung = ranked.filter(({ record }) => {
+    try {
+      return Boolean(documentFrom(record));
+    } catch {
+      return false;
+    }
+  });
+  if (!sung.length) return documentFrom(ranked[0].record);
+  const close = sung
+    .filter((item) => sung[0].score - item.score < 0.15)
+    .map((item) => ({ ...item, document: documentFrom(item.record) }));
+  // A romanized copy ties with the original script: read the original.
+  const native = close.filter((item) => !latin(item.document.text));
+  const pool = native.length ? native : close;
+  for (const item of pool)
+    item.votes = pool.filter(
+      (other) => agreement(item.document.text, other.document.text) >= 0.6,
+    ).length;
+  const most = Math.max(...pool.map((item) => item.votes));
+  if (pool.length > 1 && most === 1)
+    throw new Error(
+      "Several recordings have conflicting lyrics. Choose another result or paste lyrics for your version.",
+    );
+  return pool.find((item) => item.votes === most).document;
 }
 export function alignTranslation(original, translated) {
   const source = original.split("\n");

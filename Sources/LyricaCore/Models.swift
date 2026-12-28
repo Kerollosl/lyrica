@@ -1,5 +1,6 @@
 import Foundation
 
+/// Ids are Apple's catalog numbers. A song only LRCLIB knows has a negative id: its LRCLIB record number.
 public struct Song: Identifiable, Codable, Hashable, Sendable {
     public let id: Int
     public let title: String
@@ -61,12 +62,16 @@ public enum LyricsText {
         }.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    /// A conservative comparison: punctuation, case and diacritics do not identify a recording.
-    /// Version words (live, remix, acoustic…) remain significant.
+    /// A comparison form for titles and names: case, accents, punctuation, "&" vs "and" and Arabic spelling
+    /// variants don't tell two songs apart. Version words (live, remix, acoustic…) remain.
     public static func normalized(_ value: String) -> String {
-        value.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: Locale(identifier: "en_US_POSIX"))
-            .components(separatedBy: CharacterSet.alphanumerics.inverted)
-            .filter { !$0.isEmpty }.joined(separator: " ")
+        value.decomposedStringWithCompatibilityMapping.lowercased()
+            .replacingOccurrences(of: "[\\p{M}\u{0640}'’‘`´]", with: "", options: .regularExpression)
+            .replacingOccurrences(of: "\u{0649}", with: "\u{064A}")
+            .replacingOccurrences(of: "\u{0629}", with: "\u{0647}")
+            .replacingOccurrences(of: "&", with: " and ")
+            .replacingOccurrences(of: #"[^\p{L}\p{N}]+"#, with: " ", options: .regularExpression)
+            .trimmingCharacters(in: .whitespaces)
     }
 }
 
@@ -84,9 +89,9 @@ public enum LyricaError: Error, LocalizedError, Equatable, Sendable {
     public var errorDescription: String? {
         switch self {
         case .invalidAppleMusicURL:
-            "Paste an Apple Music song link. For an album link, choose Share Song in Apple Music."
+            "This link isn’t for a song or album. In Apple Music, open the song and choose Share Song."
         case .songNotFound:
-            "This song isn’t available in the linked Apple Music storefront. Try searching by title and artist."
+            "Apple doesn’t list this song in its catalog. Try searching by title and artist."
         case .lyricsNotFound:
             "We couldn’t find lyrics for this recording. You can paste lyrics you’re permitted to use."
         case .instrumental:

@@ -13,9 +13,15 @@ private actor StubTransport: HTTPTransport {
     private var stubs: [Stub]
     private(set) var requests: [URLRequest] = []
 
-    init(_ stubs: [Stub]) { self.stubs = stubs }
+    init(_ stubs: [Stub], lrclib: String? = nil) { self.stubs = stubs; self.lrclib = lrclib }
+
+    /// Search asks both catalogs at once; `lrclib` answers the lyrics one so `stubs` stay in Apple's order.
+    private let lrclib: String?
 
     func data(for request: URLRequest) async throws -> (Data, HTTPURLResponse) {
+        if let lrclib, request.url?.host == "lrclib.net" {
+            return (Data(lrclib.utf8), HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: nil)!)
+        }
         requests.append(request)
         guard !stubs.isEmpty else { throw URLError(.badServerResponse) }
         let stub = stubs.removeFirst()
@@ -31,7 +37,7 @@ final class NetworkingTests: XCTestCase {
     private let recordJSON = #"{"id":1,"trackName":"Corazón","artistName":"Example","albumName":"Original","duration":200,"instrumental":false,"plainLyrics":"Hola\n\nMundo","syncedLyrics":null}"#
 
     func testSearchEncodesQueryAndMapsMetadata() async throws {
-        let transport = StubTransport([.init(status: 200, body: trackJSON)])
+        let transport = StubTransport([.init(status: 200, body: trackJSON), .init(status: 200, body: trackJSON)], lrclib: "[]")
         let results = try await ITunesClient(transport: transport, paced: false).search("Corazón & Example")
         XCTAssertEqual(results.first?.duration, 200)
         XCTAssertEqual(results.first?.artworkURL?.absoluteString, "https://example.com/600x600bb.jpg")
@@ -43,8 +49,8 @@ final class NetworkingTests: XCTestCase {
     func testAppleMusicLookupUsesSongIDAndStorefront() async throws {
         let transport = StubTransport([.init(status: 200, body: trackJSON)])
         let result = try await ITunesClient(transport: transport, paced: false)
-            .song(fromAppleMusicURL: URL(string: "https://music.apple.com/es/album/example/123?i=456")!)
-        XCTAssertEqual(result.id, 456)
+            .songs(fromAppleMusicURL: URL(string: "https://music.apple.com/es/album/example/123?i=456")!)
+        XCTAssertEqual(result.map(\.id), [456])
         let requests = await transport.requests
         let items = URLComponents(url: requests[0].url!, resolvingAgainstBaseURL: false)?.queryItems
         XCTAssertEqual(items?.first(where: { $0.name == "id" })?.value, "456")
@@ -70,8 +76,39 @@ final class NetworkingTests: XCTestCase {
         XCTAssertEqual(requests.count, 1)
     }
 
+    func testAppleLimitingRequestsIsNotAnOutage() async {
+        let transport = StubTransport([.init(status: 403, body: "")], lrclib: "[]")
+        do {
+            _ = try await ITunesClient(transport: transport, paced: false).search("test")
+            XCTFail("Expected rate limit")
+        } catch { XCTAssertEqual(error as? LyricaError, .rateLimited) }
+    }
+
+    func testSongsAppleLeavesOutComeFromLRCLIB() async throws {
+        let transport = StubTransport([.init(status: 403, body: "")], lrclib: "[\(recordJSON)]")
+        let results = try await ITunesClient(transport: transport, paced: false).search("Corazón Example")
+        XCTAssertEqual(results.map(\.id), [-1])
+        let document = try await LRCLIBClient(transport: StubTransport([], lrclib: recordJSON), paced: false).lyrics(for: results[0])
+        XCTAssertEqual(document.lines, ["Hola", "", "Mundo"])
+    }
+
+    func testOriginalsOutrankCoversAndSongsWithLyricsComeFirst() {
+        func song(_ id: Int, _ title: String, _ artist: String) -> Song { Song(id: id, title: title, artist: artist, album: "", duration: 200) }
+        let songs = [song(1, "Example - La luz - Piano Cover", "Piano Covers"), song(2, "La luz (Live)", "Example"), song(3, "La luz", "Example & Friend")]
+        XCTAssertEqual(SongMatching.ranked(songs, for: "la luz example", lyrics: [:]).map(\.id), [3, 2, 1])
+        let twins = [song(1, "La luz", "Another"), song(2, "La luz", "Example")]
+        XCTAssertEqual(SongMatching.ranked(twins, for: "la luz", lyrics: ["la luz|example": 4]).first?.id, 2)
+    }
+
+    func testMissingSongFallsBackToTheAlbumItNames() async throws {
+        let transport = StubTransport([.init(status: 200, body: #"{"results":[]}"#), .init(status: 200, body: trackJSON)])
+        let songs = try await ITunesClient(transport: transport, paced: false)
+            .songs(fromAppleMusicURL: URL(string: "https://music.apple.com/us/album/example/123?i=999")!)
+        XCTAssertEqual(songs.map(\.id), [456])
+    }
+
     func testMalformedResponseIsActionable() async {
-        let transport = StubTransport([.init(status: 200, body: "not JSON")])
+        let transport = StubTransport([.init(status: 200, body: "not JSON")], lrclib: "[]")
         do {
             _ = try await ITunesClient(transport: transport, paced: false).search("test")
             XCTFail("Expected invalid response")
@@ -80,7 +117,7 @@ final class NetworkingTests: XCTestCase {
 
 
     func testServerRetryIsBounded() async {
-        let transport = StubTransport([.init(status: 503, body: "{}"), .init(status: 503, body: "{}")])
+        let transport = StubTransport([.init(status: 503, body: "{}"), .init(status: 503, body: "{}")], lrclib: "[]")
         do {
             _ = try await ITunesClient(transport: transport, paced: false).search("test")
             XCTFail("Expected server error")

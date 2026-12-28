@@ -51,11 +51,9 @@ final class SearchViewModel {
             error = nil
             hasSearched = false
             isLoading = true
-            let songs: [Song]
-            if term.lowercased().hasPrefix("https://") || term.lowercased().hasPrefix("http://") {
-                guard let url = URL(string: term) else { throw LyricaError.invalidAppleMusicURL }
-                songs = [try await client.song(fromAppleMusicURL: url)]
-            } else { songs = try await client.search(term) }
+            let songs = if let link = AppleMusicReference.link(in: term) {
+                try await client.songs(fromAppleMusicURL: link)
+            } else { try await client.search(term) }
             try Task.checkCancellation()
             guard generation == request else { return }
             remember(songs, for: key)

@@ -13,8 +13,9 @@ import {
   guessLanguage,
   parseBackup,
   normalize,
+  linkIn,
 } from "./core.mjs";
-import { searchSongs, fetchLyrics } from "./services.mjs";
+import { searchSongs, songByID, fetchLyrics } from "./services.mjs";
 import { artistsOf, hasArtist, toggleArtist, sameArtist } from "./search.mjs";
 import * as db from "./store.mjs";
 import { models, modelIsCached, supportsModel } from "./translation-models.mjs";
@@ -513,7 +514,7 @@ async function search() {
     state.results = results;
     state.searched = true;
     // A pasted Apple Music link identifies exactly one recording: open it directly.
-    if (/^https?:\/\//i.test(state.query) && results.length === 1) {
+    if (linkIn(state.query) && results.length === 1) {
       state.busy = false;
       await openSong(results[0]);
       return;
@@ -622,15 +623,12 @@ async function openSongByID(id) {
     saved = null;
   }
   if (saved) return openSong(saved.song, saved, { fromRoute: true });
-  if (/^\d+$/.test(id)) {
+  if (/^-?\d+$/.test(id)) {
     // A shared link to a song this browser hasn't opened: look up its details.
     document.documentElement.dataset.page = "reader";
     main.innerHTML = `<div class="notice" role="status"><span class="spinner"></span>Opening song…</div>`;
     try {
-      const [song] = await searchSongs(
-        `https://music.apple.com/us/song/${id}`,
-        new AbortController().signal,
-      );
+      const song = await songByID(id, new AbortController().signal);
       if (song && routeSongID() === id)
         return openSong(song, undefined, { fromRoute: true });
     } catch (error) {
