@@ -60,7 +60,8 @@ export function rankSongs(songs, query, lyrics = new Map()) {
   const text = title && artist ? `${title} ${artist}` : query;
   const whole = normalize(text);
   const tokens = whole.split(" ").filter(Boolean);
-  const script = /\p{Script=Latin}/u.test(whole)
+  const inLatin = /\p{Script=Latin}/u.test(whole);
+  const script = inLatin
     ? /\p{Script=Latin}/u
     : /(?!\p{Script=Latin})\p{L}/u;
   // Several results credited to (nearly) this name: the search is for an artist.
@@ -80,7 +81,9 @@ export function rankSongs(songs, query, lyrics = new Map()) {
     points += comparable
       ? (30 * tokens.filter((t) => name.includes(t) || byWords.includes(t)).length) /
         Math.max(1, tokens.length)
-      : 48;
+      : inLatin
+        ? 30
+        : 48;
     // The whole search reads as "title", "artist", or "title artist".
     if (name.every((word) => tokens.includes(word))) {
       if (!rest.length) points += 15;

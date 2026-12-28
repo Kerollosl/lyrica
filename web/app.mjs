@@ -7,17 +7,18 @@ import {
   cleanLyrics,
   alignTranslation,
   storageRecord,
-  demo,
   plural,
   scriptLanguage,
   guessLanguage,
   parseBackup,
   normalize,
   linkIn,
+  strongestHue,
 } from "./core.mjs";
 import { searchSongs, songByID, fetchLyrics } from "./services.mjs";
 import { artistsOf, hasArtist, toggleArtist, sameArtist } from "./search.mjs";
 import * as db from "./store.mjs";
+import { showRecord } from "./record.mjs";
 import { models, modelIsCached, supportsModel } from "./translation-models.mjs";
 import {
   detectLanguage,
@@ -139,9 +140,8 @@ function announce(message) {
 
 function updateBrowserTheme() {
   // Both theme-color metas (light and dark OS preference) follow the app's own theme.
-  const paper = getComputedStyle(document.documentElement)
-    .getPropertyValue("--paper")
-    .trim();
+  // The browser's own bar continues the colour at the top of the page.
+  const paper = getComputedStyle(document.querySelector("#top-colour")).backgroundColor;
   for (const meta of document.querySelectorAll('meta[name="theme-color"]'))
     meta.content = paper;
 }
@@ -184,10 +184,57 @@ async function refreshSongs() {
 
 /* Rendering --------------------------------------------------------------- */
 
+/** Every song has a colour of its own, steady between visits, until its artwork gives a better one. */
+const HUES = [345, 22, 45, 152, 198, 226, 268, 8];
+const hueOf = (song) =>
+  [...`${song.artist}${song.title}`].reduce((sum, letter) => (sum * 31 + letter.codePointAt(0)) >>> 0, 7) % HUES.length;
 function cover(song, className = "") {
   return song.artworkURL?.startsWith("https://")
     ? `<img class="cover ${className}" src="${e(song.artworkURL)}" alt="" width="160" height="160" loading="lazy">`
-    : `<div class="cover ${song.demo ? "demo-cover" : "placeholder-cover"} ${className}" aria-hidden="true">${song.demo ? "" : icon("note")}</div>`;
+    : `<div class="cover drawn-cover hue-${hueOf(song)} ${className}" aria-hidden="true"></div>`;
+}
+const artHues = new Map();
+/** The strongest colour in a song's artwork, or null when the image can't be read. */
+async function artHue(url) {
+  if (!url?.startsWith("https://")) return null;
+  if (artHues.has(url)) return artHues.get(url);
+  const found = await new Promise((resolve) => {
+    const image = new Image();
+    image.crossOrigin = "anonymous";
+    image.onerror = () => resolve(null);
+    image.onload = () => {
+      try {
+        const canvas = document.createElement("canvas");
+        canvas.width = canvas.height = 24;
+        const context = canvas.getContext("2d", { willReadFrequently: true });
+        context.drawImage(image, 0, 0, 24, 24);
+        resolve(strongestHue(context.getImageData(0, 0, 24, 24).data));
+      } catch {
+        resolve(null);
+      }
+    };
+    image.src = url.replace("600x600bb", "60x60bb");
+  });
+  artHues.set(url, found);
+  return found;
+}
+/** Colours the reader: the song's own colour at once, its artwork's when that has loaded. */
+async function paintReader() {
+  const root = document.documentElement.style;
+  const song = state.page === "reader" && state.reader?.song;
+  if (!song) {
+    root.removeProperty("--hue");
+    root.removeProperty("--sat");
+    return updateBrowserTheme();
+  }
+  const apply = ({ hue, saturation }) => {
+    root.setProperty("--hue", hue);
+    root.setProperty("--sat", `${saturation}%`);
+    updateBrowserTheme();
+  };
+  apply(artHues.get(song.artworkURL) || { hue: HUES[hueOf(song)], saturation: 88 });
+  const art = await artHue(song.artworkURL);
+  if (art && state.page === "reader" && state.reader?.song === song) apply(art);
 }
 function songRow(song, index, action, { detail = "", mark = "" } = {}) {
   return `<button class="song-row" data-action="${action}" data-index="${e(index)}">${cover(song)}<span class="song-info"><strong>${e(song.title)}</strong><span>${e(song.artist)}</span>${detail ? `<small>${e(detail)}</small>` : ""}</span>${mark}</button>`;
@@ -226,6 +273,8 @@ function render() {
   if (renderedPage !== state.page) main.dataset.enter = "";
   else delete main.dataset.enter;
   renderedPage = state.page;
+  paintReader();
+  spinRecord();
   const heading = main.querySelector("h1");
   if (heading) {
     heading.id = "page-heading";
@@ -264,24 +313,18 @@ function focusPageHeading() {
 /* Home: one search field, then the reader's own songs. */
 
 function homeView() {
-  return `<div class="headline"><h1>Read songs in</h1> ${languagePicker(state.settings.target)}</div>
-  <form id="search-form" role="search" class="search-box">${icon("search")}<input type="search" id="song-search" name="song" aria-label="Search for a song or artist" placeholder="Song or artist" value="${e(state.query)}" autocomplete="off" spellcheck="false" enterkeyhint="search"><button type="button" class="icon-button search-clear" data-action="clear-search" aria-label="Clear search">${icon("close")}</button></form>
+  return `<div class="hero"><div class="headline"><h1>Read songs in</h1> ${languagePicker(state.settings.target)}</div>
+  <form id="search-form" role="search" class="search-box">${icon("search")}<input type="search" id="song-search" name="song" aria-label="Search for a song or artist, or paste an Apple Music link" placeholder="Song, artist or Apple Music link" value="${e(state.query)}" autocomplete="off" spellcheck="false" enterkeyhint="search"><button type="button" class="icon-button search-clear" data-action="clear-search" aria-label="Clear search">${icon("close")}</button></form>
+  <div id="deck" class="deck ${state.songs.length ? "tucked" : ""}" aria-hidden="true" ${state.query.trim() ? "hidden" : ""}><div class="record"></div></div></div>
   <div id="search-results">${searchResults()}</div>
-  <div id="discover" ${state.query.trim() ? "hidden" : ""}>${state.songs.length ? yourSongs() : sample()}${favoriteArtistChips()}</div>`;
+  <div id="discover" ${state.query.trim() ? "hidden" : ""}>${state.songs.length ? yourSongs() : ""}${favoriteArtistChips()}</div>`;
 }
-/** First visit: show what the app does, in the language just chosen. */
-function sample() {
-  const lines = demo.document.text.split("\n").slice(0, 2);
-  const language = demo.translations[`es:${state.settings.target}`]
-    ? state.settings.target
-    : "en";
-  const translated = demo.translations[`es:${language}`];
-  return `<button class="sample" data-action="demo" aria-label="Open example"><span class="sample-lines">${lines
-    .map(
-      (line, index) =>
-        `<span lang="es">${e(line)}</span><span class="translated" lang="${language}" dir="${rtl(language) ? "rtl" : "ltr"}">${e(translated[index])}</span>`,
-    )
-    .join("")}</span><span class="sample-action">Open this example ${icon("arrow")}</span></button>`;
+/** The record's label names the reading language the way its own speakers write it. */
+function spinRecord() {
+  const deck = document.querySelector("#deck");
+  if (!deck || deck.hidden) return;
+  const name = languages[state.settings.target] || languageName(state.settings.target);
+  showRecord(deck.querySelector(".record"), name);
 }
 const SHORT_LIST = 10;
 function yourSongs() {
@@ -304,7 +347,7 @@ function yourSongs() {
 function savedRow(record) {
   const { song } = record;
   const unreachable =
-    navigator.onLine === false && !record.document && !song.demo;
+    navigator.onLine === false && !record.document;
   const mark = record.favorite && !state.editing
     ? `<span class="row-mark">${icon("heart", true)}<span class="visually-hidden">Favorite</span></span>`
     : "";
@@ -378,7 +421,13 @@ function updateSearchRegion() {
   const results = document.querySelector("#search-results");
   if (results) results.innerHTML = searchResults();
   const discover = document.querySelector("#discover");
-  if (discover) discover.hidden = Boolean(state.query.trim());
+  const searching = Boolean(state.query.trim());
+  if (discover) discover.hidden = searching;
+  const deck = document.querySelector("#deck");
+  if (deck && deck.hidden !== searching) {
+    deck.hidden = searching;
+    spinRecord();
+  }
 }
 
 function translatedCell(index) {
@@ -415,13 +464,14 @@ function readerView() {
     .join(" ");
   const noText = reader.document ? "" : "disabled";
   const lineByLine = state.settings.translationStyle === "lines";
+  const turning = reader.loading || state.translating;
   return `<div class="top-bar"><button class="back-button" data-action="back">${icon("back")} Back</button><div class="reader-actions"><button class="favorite-button" data-action="favorite" aria-label="Favorite" aria-pressed="${Boolean(reader.favorite)}">${icon("heart", reader.favorite)}</button><details class="reader-options" data-keep="reader-options"><summary aria-label="Options">${icon("more")}</summary><div class="options-menu">
     <div class="menu-group"><div class="font-controls"><span>Text size</span><span class="font-stepper"><button class="icon-button" data-action="smaller" aria-label="Smaller lyrics">A</button><output class="visually-hidden" aria-live="polite">${state.settings.font}</output><button class="icon-button" data-action="larger" aria-label="Larger lyrics">A</button></span></div><button data-action="study" aria-pressed="${study}">${icon("eye")} Hide translation<span class="menu-check" aria-hidden="true">${study ? icon("check") : ""}</span></button><button class="layout-option" data-action="layout" aria-label="Switch between columns and stacked layout" aria-pressed="${state.stacked}">${icon("layout")} ${state.stacked ? "Show side by side" : "Show line under line"}</button></div>
-    <div class="menu-group"><button data-action="copy-lyrics" ${noText}>${icon("copy")} Copy lyrics</button><button data-action="share">${icon("share")} Share song</button>${reader.song.demo ? "" : `<button data-action="artist-search" data-artist="${e(reader.song.artist)}">${icon("search")} More by ${e(reader.song.artist)}</button>`}</div>
+    <div class="menu-group"><button data-action="copy-lyrics" ${noText}>${icon("copy")} Copy lyrics</button><button data-action="share">${icon("share")} Share song</button><button data-action="artist-search" data-artist="${e(reader.song.artist)}">${icon("search")} More by ${e(reader.song.artist)}</button></div>
     <details class="menu-group more-options" data-keep="more-options"><summary>${icon("fix")} Something wrong?</summary><div class="menu-select"><label for="source-language">Song language</label><select id="source-language">${source ? "" : `<option value="" selected>Not sure</option>`}${options(source)}</select></div><button data-action="retranslate" ${noText}>Translate again</button><button data-action="line-by-line" aria-pressed="${lineByLine}">Translate line by line<span class="menu-check" aria-hidden="true">${lineByLine ? icon("check") : ""}</span></button><button data-action="manual-translation" ${noText}>Paste a translation</button><button data-action="manual-original">Paste the right lyrics</button></details>
   </div></details></div></div>
-  <header class="reader-song">${cover(reader.song)}<div><h1>${e(reader.song.title)}</h1><p>${e(reader.song.artist)}</p></div></header>
-  <div class="reader-language">${languagePicker(state.target, source ? `${e(languageName(source))} ${icon("arrow")} ` : "Translate into ")}</div><div id="translation-status" role="status" tabindex="-1">${translationNotice()}</div>
+  <div class="reader-head"><header class="reader-song"><div class="sleeve ${turning ? "turning" : ""}"><span class="disc" aria-hidden="true"></span>${cover(reader.song)}</div><div><h1>${e(reader.song.title)}</h1><p>${e(reader.song.artist)}</p></div></header>
+  <div class="reader-language">${languagePicker(state.target, source ? `${e(languageName(source))} ${icon("arrow")} ` : "Translate into ")}</div></div><div id="translation-status" role="status" tabindex="-1">${translationNotice()}</div>
   ${
     reader.document
       ? `<section class="bilingual-panel ${panelClasses}" aria-label="Bilingual lyrics">${hasTranslation && study ? `<p class="hint reader-guide">Tap a line to see its translation.</p>` : ""}<div id="lyric-lines">${units
@@ -435,7 +485,7 @@ function readerView() {
         ? `<div class="reader-skeleton" aria-hidden="true">${Array.from({ length: 5 }, () => '<div class="skeleton-row"><span class="skeleton skeleton-title"></span><span class="skeleton skeleton-title"></span></div>').join("")}</div>`
         : ""
   }
-  <footer class="lyric-foot"><p>${reader.song.demo ? "Original example lyrics and translations by Lyrica Studio. Fictional material, not a commercial recording." : reader.document?.source === "lrclib" ? 'Lyrics from <a href="https://lrclib.net" target="_blank" rel="noopener">LRCLIB</a>. Rights belong to their respective owners.' : "Lyrics supplied by you. Only use material you’re permitted to read and retain."}</p><p>Translations may miss poetry, idioms, or context. ${reader.song.appleMusicURL?.startsWith("https://") ? `<a href="${e(reader.song.appleMusicURL)}" target="_blank" rel="noopener">View in Apple Music ${icon("external")}</a>` : ""}</p></footer>`;
+  ${reader.document ? `<footer class="lyric-foot"><p>${reader.document?.source === "lrclib" ? 'Lyrics from <a href="https://lrclib.net" target="_blank" rel="noopener">LRCLIB</a>. Rights belong to their respective owners.' : "Lyrics supplied by you. Only use material you’re permitted to read and retain."}</p><p>Translations may miss poetry, idioms, or context. ${reader.song.appleMusicURL?.startsWith("https://") ? `<a href="${e(reader.song.appleMusicURL)}" target="_blank" rel="noopener">View in Apple Music ${icon("external")}</a>` : ""}</p></footer>` : ""}`;
 }
 function translationNotice() {
   if (state.reader?.loading)
@@ -485,7 +535,7 @@ function settingsView() {
   ${modelList()}
   <section class="setting-section" aria-label="Your songs"><button class="action-row" data-action="export-library">Back up songs</button><button class="action-row" data-action="import-library">Restore a backup</button><input type="file" id="import-file" accept="application/json,.json" hidden><button class="action-row danger" data-action="delete-all">Delete all songs</button></section>
   <p class="storage-summary">${plural(state.songs.length, "song")}, ${plural(favorites, "favorite")}. Kept only in this browser.${db.storage.persistent ? "" : " <strong>This browser is blocking storage, so changes last only until you close this tab.</strong>"}</p>
-  <details class="setting-section disclosure" data-keep="about"><summary>About & privacy</summary><div class="about-content"><p>Search and metadata come from Apple’s iTunes API. Lyrics come from LRCLIB. Availability does not grant copyright or redistribution rights. Only paste or store material you’re authorized to use.</p><p>Spanish, Arabic, and French → English can run privately in your browser using downloadable OPUS-MT translation models. Lyrica asks before downloading a model (about 110–120 MB per language, plus a shared 23 MB engine). Related lines are translated together to preserve meaning. In a song’s options, under Something wrong?, you can translate line by line or translate again. Compact models can still miss idioms, dialect and poetry. Speed and memory use depend on your phone. Models are saved in this browser and reused. Browsers may still clear site data after a long time unused (Safari does so after about a week unless Lyrica is added to your Home Screen); you can remove them in Settings. Supported desktop browsers may use their built-in translator instead. Apple Translation is exclusive to the native iPhone app.</p><p>Queries go directly to Apple, and recording metadata goes directly to LRCLIB. Language models download from Hugging Face; your lyric text is processed locally and is not sent there. Lyrica has no analytics, accounts, server, paid API, or cloud sync. Only the application shell is cached automatically; lyric storage is opt-in. Clearing browser data removes your library, so export a backup first. Browser-managed translation models are managed by the browser.</p><p><a href="${PRIVACY_URL}" target="_blank" rel="noopener">Privacy policy</a> · <a href="${SUPPORT_URL}" target="_blank" rel="noopener">Support</a></p><a class="plain" href="https://github.com/Kerollosl/lyrica" target="_blank" rel="noopener">iPhone app and source on GitHub ${icon("external")}</a></div></details></div>`;
+  <details class="setting-section disclosure" data-keep="about"><summary>About & privacy</summary><div class="about-content"><p>Songs come from Apple’s iTunes API and LRCLIB. Lyrics come from LRCLIB. Availability does not grant copyright or redistribution rights. Only paste or store material you’re authorized to use.</p><p>Spanish, Arabic, and French → English can run privately in your browser using downloadable OPUS-MT translation models. Lyrica asks before downloading a model (about 110–120 MB per language, plus a shared 23 MB engine). Related lines are translated together to preserve meaning. In a song’s options, under Something wrong?, you can translate line by line or translate again. Compact models can still miss idioms, dialect and poetry. Speed and memory use depend on your phone. Models are saved in this browser and reused. Browsers may still clear site data after a long time unused (Safari does so after about a week unless Lyrica is added to your Home Screen); you can remove them in Settings. Supported desktop browsers may use their built-in translator instead. Apple Translation is exclusive to the native iPhone app.</p><p>What you search for goes directly to Apple and LRCLIB, and a song’s title, artist, album and length go to LRCLIB to find its lyrics. Language models download from Hugging Face; your lyric text is processed locally and is not sent there. Lyrica has no analytics, accounts, server, paid API, or cloud sync. Only the application shell is cached automatically; lyric storage is opt-in. Clearing browser data removes your library, so export a backup first. Browser-managed translation models are managed by the browser.</p><p><a href="${PRIVACY_URL}" target="_blank" rel="noopener">Privacy policy</a> · <a href="${SUPPORT_URL}" target="_blank" rel="noopener">Support</a></p><a class="plain" href="https://github.com/Kerollosl/lyrica" target="_blank" rel="noopener">iPhone app and source on GitHub ${icon("external")}</a></div></details></div>`;
 }
 
 /* Search ------------------------------------------------------------------ */
@@ -594,14 +644,6 @@ async function openSong(song, saved, { fromRoute = false } = {}) {
     favorite: existing?.favorite || false,
     loading: false,
   };
-  if (song.demo) {
-    state.reader.document = structuredClone(demo.document);
-    state.reader.translations = {
-      ...demo.translations,
-      ...state.reader.translations,
-    };
-    state.source = "es";
-  }
   render();
   focusPageHeading();
   window.scrollTo(0, 0);
@@ -615,7 +657,6 @@ async function openSong(song, saved, { fromRoute = false } = {}) {
   else await loadLyrics();
 }
 async function openSongByID(id) {
-  if (id === demo.song.id) return openSong(demo.song, undefined, { fromRoute: true });
   let saved = null;
   try {
     saved = await db.getSong(id);
@@ -701,11 +742,9 @@ async function prepare(userGesture = false, force = false) {
       state.grouped =
         cachedKey === key && state.settings.translationStyle === "context";
       state.lines = reader.translations[cachedKey];
-      state.message = reader.song.demo
-        ? ""
-        : state.settings.cache
-          ? "Saved translation · Offline."
-          : "Translation from this session.";
+      state.message = state.settings.cache
+        ? "Saved translation · Offline."
+        : "Translation from this session.";
       state.quiet = true;
       render();
       return;
@@ -1190,7 +1229,6 @@ document.addEventListener("click", async (event) => {
   if (["retranslate", "copy-lyrics", "share", "line-by-line"].includes(action))
     closeReaderOptions();
   try {
-    if (action === "demo") await openSong(demo.song);
     if (action === "open-result")
       await openSong(state.results[Number(button.dataset.index)]);
     if (action === "open-library") {

@@ -1,53 +1,33 @@
 # Lyrica
 
-Lyrica is a native iPhone app for reading original lyrics alongside on-device translations. Pick the language you read in, search for a song, and read its words next to a translation. There is no playback, account, subscription, paid API, or app backend.
+Read any song in your language. Find a song by name or Apple Music link, and Lyrica shows its lyrics next to a translation made on your own device. No account, subscription, API key or server, and no music playback.
 
-Built with **SwiftUI · Swift · iOS 18+ · SwiftData · Apple Translation**.
+<p><img src="docs/web/screenshots/home-light-390.png" width="24%" alt="Home on a first visit: Read songs in English, one search field, and a record" /> <img src="docs/web/screenshots/reader-light-390.png" width="24%" alt="Reader: each lyric line with its translation under it" /> <img src="docs/web/screenshots/songs-dark-390.png" width="24%" alt="Home in dark mode with a song in Your songs" /> <img src="docs/web/screenshots/reader-dark-390.png" width="24%" alt="Reader in dark mode" /></p>
 
-## Video walkthrough
+There are two apps in this repository, with the same shape and look:
 
-[Watch the phone-and-desktop MP4 walkthrough](docs/lyrica-walkthrough.mp4). It is recorded from the running web app, with captions outside the controls and original fictional demo lyrics. Included translations demonstrate the interface; this video does not demonstrate a browser model download.
+| | iPhone app | Web app |
+| --- | --- | --- |
+| Code | [`Lyrica/`](Lyrica) and [`Sources/LyricaCore/`](Sources/LyricaCore) | [`web/`](web/README.md) |
+| Built with | SwiftUI, SwiftData, iOS 18+ | Plain JavaScript modules, no build step |
+| Translation | Apple Translation, in the languages the iPhone supports | Spanish, Arabic and French to English through downloaded models; other pairs where the browser has its own translator |
+| Run it | Xcode 16, on your own iPhone | `python3 -m http.server 4173 --directory web`, then open http://localhost:4173 |
 
-## Web version
-
-The browser companion is included in [`web/`](web/README.md), committed directly to `main` alongside the iOS app. Run it without installing dependencies:
-
-```sh
-python3 -m http.server 4173 --directory web
-```
-
-Open **http://localhost:4173**. Search real songs or choose **Open this example** to test immediately. Web translation supports **Spanish, Arabic, and French → English** through optional downloadable on-device models, including a WebAssembly fallback for browsers without the Translator API. Models need approximately 110–120 MB per language plus a shared 23 MB engine. Actual iPhone browser performance still needs device testing; Apple Translation is exclusive to the native app. See [web translation details](docs/WEB_TRANSLATION.md) and the [context-based accuracy update](docs/WEB_TRANSLATION_QUALITY.md). Both versions use free services and opt-in local lyric storage.
-
-These are real screenshots from the browser implementation:
-
-<p><img src="docs/web/home.png" width="48%" alt="Lyrica Web home screen on a first visit" /> <img src="docs/web/reader.png" width="48%" alt="Lyrica Web aligned bilingual reader" /></p>
-
-See [web setup, browser compatibility, tests, and free hosting](web/README.md). GitHub Pages deployment is prepared; repository Pages must be enabled before a live URL is available.
-
-## Interface
-
-The web and iPhone apps share one shape: a home screen (reading language, one search field, your songs) that leads to the reader. Settings sits behind a gear. Both use system fonts, white space instead of boxes, and one blue accent; the iPhone app uses native lists, menus, and Dynamic Type.
-
-[Design system](docs/DESIGN.md) · [UI audit](docs/UI_AUDIT.md) · [real web screenshots](docs/web/screenshots/) · [Device acceptance checklist](docs/DEVICE_TESTING.md)
-
-<p><img src="docs/web/mobile.png" width="24%" alt="Mobile bilingual reader in dark mode" /> <img src="docs/web/settings.png" width="42%" alt="Settings in dark mode" /></p>
-
-The older illustrated concepts in `docs/previews/` are historical design studies. The screenshots above are captured from the current running app; original demo lyrics are labeled, and no screenshot demonstrates a model download.
-
-These iPhone captures, from an iPhone 17 simulator, predate the December 2026 redesign; the iOS workflow uploads current ones with each run. The example song ships with its own translations, so the reader is shown fully translated even though Apple Translation needs a physical device:
-
-<p><img src="docs/ios/search-light.png" width="24%" alt="Lyrica iPhone Search in light mode with the example song" /> <img src="docs/ios/reader-light.png" width="24%" alt="Lyrica iPhone bilingual reader in light mode" /> <img src="docs/ios/search-dark.png" width="24%" alt="Lyrica iPhone Search in dark mode" /> <img src="docs/ios/reader-dark.png" width="24%" alt="Lyrica iPhone bilingual reader in dark mode" /></p>
+Neither app is published: there is no App Store release and no public website.
 
 ## What it does
 
-- **Find the right song:** iTunes search as you type, by song, artist, or album, or by pasting an Apple Music song link. The same field finds songs you’ve already opened. Album and length appear only when two recordings share a title and artist. Album links that contain an `i=` song ID work too; album-only links ask for a song.
-- **Retrieve lyrics responsibly:** LRCLIB metadata matching uses artist, title, album, and duration. Plain lyrics take priority; timestamped lyrics are cleaned without flattening verses. Uncertain matches and instrumental recordings have explicit states. You can paste lyrics you have permission to use when a match is unavailable.
-- **Translate locally:** Apple’s Translation framework translates individual nonblank lines while retaining row identifiers and stanza breaks. English is the initial target. The picker uses languages supported by the device, including Spanish, French, Italian, Portuguese, Arabic when available, and others. A wrongly detected language can be corrected under Something wrong?.
-- **Read comfortably:** one scrolling surface keeps both columns aligned, with wrapping, paired line highlighting, adjustable text size, Dynamic Type, VoiceOver labels that use each language’s voice, and right-to-left text direction per language. Long-press any line to copy a phrase, look up a word, or translate it with the system.
-- **Study:** Hide translation keeps each translation covered until you tap its line. Copy the lyrics with their translation, or share the song’s Apple Music link.
-- **Try it immediately:** an original bilingual example song with included translations opens from the home screen, with no network or language download needed.
-- **Keep a personal library:** favorites, the songs you’ve opened, and an opt-in Read offline switch that keeps lyrics and translations on the device. Turning it off asks before deleting saved lyrics. The web version adds song links, Undo, and backups.
-- **Make it yours:** reading language, text size, and light or dark appearance.
+- **Finds the song.** Type a song, an artist, or both, in any order and with small typos, or paste an Apple Music link: a song, an album, or a message with a link in it. Results come from Apple’s catalog and from LRCLIB’s, so songs Apple’s search misses still turn up. Versions that have lyrics come first.
+- **Finds the lyrics.** Lyrics come from [LRCLIB](https://lrclib.net). Matching allows for “feat.” credits, remaster and live labels, other spellings and other alphabets, and checks length and artist so a different song isn’t shown by mistake. If nothing matches, you can paste lyrics.
+- **Translates on your device.** Lyrics are never sent anywhere to be translated.
+- **Reads comfortably.** Each line sits with its translation, below it on phones and beside it on wide screens. Tap a line to highlight the pair. Text size, light and dark, and right-to-left languages are supported.
+- **Helps you study.** Hide translation covers each line until you tap it.
+- **Keeps your songs.** Songs you open and favorites are listed on the home screen. Read offline, off by default, also keeps their lyrics. The web app can back up and restore them.
+- **Has some fun with it.** The record on the home screen shows the language you read in and turns over when you change it. Give it a spin. Each song’s page takes its colour from its cover.
+
+[Design system](docs/DESIGN.md) · [UI history](docs/UI_AUDIT.md) · [All web screenshots](docs/web/screenshots/) · [Device checklist](docs/DEVICE_TESTING.md) · [Web translation](docs/WEB_TRANSLATION.md)
+
+The screenshots are the web app, showing an original song written for its tests.
 
 ## Install and run
 
@@ -62,8 +42,8 @@ open Lyrica.xcodeproj
 1. Select the **Lyrica** scheme.
 2. In **Signing & Capabilities**, choose your development team. If needed, use your own unique bundle identifier.
 3. Select your connected iPhone and run.
-4. Search for a Spanish song, or paste its Apple Music song link into the search field.
-5. Choose the correct recording. Lyrica retrieves the available lyrics and prepares an English translation.
+4. Search for a song, or paste its Apple Music link into the search field.
+5. Open it. Lyrica retrieves the lyrics and translates them into the language at the top of the home screen.
 6. Accept Apple’s language-model download prompt if required. Switch languages in the reader, highlight a line, or save the song.
 7. To read lyrics offline, turn on **Read offline** in Settings, only for material you are permitted to store. First translate each language you want available offline.
 
@@ -77,7 +57,7 @@ Short or multilingual lyrics may be detected incorrectly; select the source lang
 
 ## Build and test
 
-The pure-Foundation `LyricaCore` package contains networking, URL parsing, lyric normalization, matching, and lyrics normalization logic. The app target contains SwiftUI, SwiftData, and Apple Translation integration.
+The pure-Foundation `LyricaCore` package contains networking, link parsing, song and lyrics matching, lyric cleanup, and song colours. The app target contains SwiftUI, SwiftData, and Apple Translation integration.
 
 ```sh
 # Core logic and mocked networking tests (Swift 6 toolchain / Xcode 16+).
@@ -98,11 +78,11 @@ xcodebuild test \
   CODE_SIGNING_ALLOWED=NO
 ```
 
-The GitHub Actions workflow runs core tests, compiles the iOS app, and runs native persistence tests on macOS with an available iPhone simulator. Read the actual workflow result before treating Apple-SDK validation as passed.
+The GitHub Actions workflow runs core tests, compiles the iOS app, and runs native persistence tests on macOS with an available iPhone simulator. Web tests are described in [`web/README.md`](web/README.md#tests).
 
 ### Verification
 
-The app is authored in Linux; native compilation and simulator execution run in GitHub’s macOS CI. Web checks run domain tests and deterministic browser workflows, including a 390/768/1440px light/dark matrix, RTL, large text, storage, failure states, keyboard access, and offline shell behavior. The native workflow builds device and simulator paths, runs core and persistence/view-model tests, and captures light/dark Search screens. See the actual [workflow results](https://github.com/Kerollosl/lyrica/actions).
+The iPhone app is compiled and tested in GitHub’s macOS CI, and the web app is tested in a real browser at phone, tablet and desktop sizes. See the [workflow results](https://github.com/Kerollosl/lyrica/actions).
 
 Real-device Translation downloads, translation quality, VoiceOver, and device-specific behavior remain part of the [device acceptance checklist](docs/DEVICE_TESTING.md).
 
@@ -111,18 +91,20 @@ Real-device Translation downloads, translation quality, VoiceOver, and device-sp
 ```text
 Lyrica/
   LyricaApp.swift       App lifecycle and shared environment
-  Models/              Observable app preferences
+  Models/              App preferences, and the test song
   Persistence/         SwiftData models and local repository
   Translation/         System language catalog and detection
   ViewModels/          Search and reader state, cancellation, cache orchestration
-  Views/               Home, bilingual reader, settings, reusable components
+  Views/               Home, record, bilingual reader, settings, reusable components
   Assets.xcassets/     Original icon and accent color
 Sources/LyricaCore/    Portable domain models, URLSession clients, matching and parsing
 Tests/LyricaCoreTests/ Pure logic and mocked HTTP coverage
-LyricaTests/           In-memory SwiftData regression tests
+LyricaTests/           Storage and view-model tests
+web/                   The web app
+tests/web/             Its unit and browser tests
 ```
 
-MVVM keeps rendering separate from request/state orchestration. Network clients use `URLSession`, typed errors, bounded requests, and async cancellation. Searches run on submit, and a newer search replaces an older one. Requests share a pacer that allows a short burst, spaces them only after that, and honors 429 cooldowns. Translation work is bound to the SwiftUI Translation session lifecycle; indexed responses preserve alignment even if a batch returns out of order. Local translations are keyed to the source text and source/target languages so editing the lyrics cannot reuse an unrelated result.
+MVVM keeps rendering separate from request/state orchestration. Network clients use `URLSession`, typed errors, bounded requests, and async cancellation. Searches run shortly after typing pauses, and a newer search replaces an older one. A search asks Apple and LRCLIB at the same time and merges the answers; a song only LRCLIB knows has a negative ID, its LRCLIB record number. Requests share a pacer that allows a short burst and spaces them after that. Apple answers 403, not 429, when it is asked too often, and both start a cooldown. Translation work is bound to the SwiftUI Translation session lifecycle; indexed responses preserve alignment even if a batch returns out of order. Local translations are keyed to the source text and source/target languages so editing the lyrics cannot reuse an unrelated result.
 
 The Xcode project uses Xcode 16 filesystem-synchronized groups: adding a Swift file under `Lyrica/` or `LyricaTests/` includes it in the corresponding target automatically. The only package dependency is this repository’s local `LyricaCore` package.
 
@@ -140,7 +122,7 @@ There is no music playback, lyric-to-audio synchronization, paid AI service, or 
 
 ## Privacy and offline behavior
 
-Search queries and requested metadata are sent directly to Apple; song metadata needed to locate lyrics is sent directly to LRCLIB. Those services receive ordinary network connection information, such as the IP address. Artwork is loaded from Apple’s supplied artwork URLs. There is no analytics, advertising SDK, authentication, app-operated server, or cloud sync.
+What you search for is sent directly to Apple and to LRCLIB, along with the song details needed to find lyrics. Those services receive ordinary network connection information, such as the IP address. Artwork is loaded from Apple’s supplied artwork URLs. There is no analytics, advertising SDK, authentication, app-operated server, or cloud sync.
 
 Lyrics translation uses Apple’s system framework. Apple may download translation models with the user’s consent. Preferences and permitted saved content are stored in the app’s local sandbox with SwiftData/UserDefaults. OS-managed backups may include app data according to the user’s system settings. Cache deletion in Lyrica does not manage Apple’s system language-model downloads.
 
@@ -148,8 +130,7 @@ Search and retrieving new lyrics require a connection. Previously saved lyric/tr
 
 ## Development notes
 
-- The original artwork and text in `docs/previews/` are illustrative only.
+- `docs/previews/` (early design sketches) and `docs/ios/` (iPhone captures) show older designs. The iOS workflow uploads current iPhone screens with each run.
 - `scripts/generate_previews.py` regenerates the icon and design previews with Python 3, Pillow, and the open-source P052 font available on the authoring system; it is not needed to build the app.
-- `python3 scripts/record_web_walkthrough.py` records the current app on phone and desktop and exports a captioned MP4. Start the local web server first.
 - No signing certificates, provisioning profiles, secrets, or API tokens belong in this repository.
 - The repository’s source-code availability does not convey rights in third-party lyrics, translations, album art, or trademarks. No open-source license has been selected on behalf of the repository owner.

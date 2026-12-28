@@ -13,10 +13,14 @@ struct ReaderView: View {
     @State private var showsManual = false
     @State private var retry = 0
     @State private var revealed: Set<Int> = []
+    @State private var color: SongColor
     @ScaledMetric(relativeTo: .body) private var scaledSize: CGFloat = 18
     @ScaledMetric(relativeTo: .body) private var verseGap: CGFloat = 22
 
-    init(song: Song) { _model = State(initialValue: ReaderViewModel.make(for: song)) }
+    init(song: Song) {
+        _model = State(initialValue: ReaderViewModel.make(for: song))
+        _color = State(initialValue: SongColor(song: song))
+    }
 
     private var store: LibraryStore { LibraryStore(context: context) }
     private var translationIdentity: String {
@@ -29,14 +33,22 @@ struct ReaderView: View {
             let stacked = geometry.size.width < 600 || dynamicType.isAccessibilitySize
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
-                    songHeader.padding(.horizontal, 20).padding(.top, 8)
-                    languageMenu.padding(.horizontal, 20).padding(.top, 6).padding(.bottom, 8)
-                    readerContent(stacked: stacked).padding(.horizontal, 8)
+                    VStack(alignment: .leading, spacing: 6) {
+                        songHeader
+                        languageMenu
+                    }
+                    .padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 8)
+                    .background(color.band)
+                    readerContent(stacked: stacked).padding(.horizontal, 8).padding(.top, 14)
                 }
+                // Colour, not paper, shows when the page is pulled past its top.
+                .background(alignment: .top) { color.band.frame(height: 1000).offset(y: -1000) }
             }
             .background(LyricaStyle.paper)
         }
         .navigationBarTitleDisplayMode(.inline)
+        .toolbarBackground(color.band, for: .navigationBar)
+        .toolbarBackground(.visible, for: .navigationBar)
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
                 Button { model.toggleFavorite(store: store) } label: {
@@ -52,6 +64,10 @@ struct ReaderView: View {
             }
         }
         .task { await model.load(store: store, settings: settings) }
+        .task {
+            guard let url = model.song.artworkURL, let found = await SongColor.artwork(at: url) else { return }
+            withAnimation(LyricaStyle.motion(.easeOut(duration: 0.4), reduce: reduceMotion)) { color = found }
+        }
         .task(id: translationIdentity) {
             revealed = []
             await model.prepareTranslation(store: store, settings: settings)
@@ -143,11 +159,11 @@ struct ReaderView: View {
 
     private var songHeader: some View {
         HStack(alignment: .center, spacing: 16) {
-            ArtworkView(song: model.song, size: 72)
+            SleeveView(song: model.song, color: color, isTurning: model.isLoading || model.isTranslating)
             VStack(alignment: .leading, spacing: 4) {
-                Text(model.song.title).font(.title2.weight(.bold)).foregroundStyle(LyricaStyle.ink)
+                Text(model.song.title).font(.title2.weight(.heavy)).foregroundStyle(LyricaStyle.ink)
                     .fixedSize(horizontal: false, vertical: true)
-                Text(model.song.artist).font(.body).foregroundStyle(LyricaStyle.secondary)
+                Text(model.song.artist).font(.body).foregroundStyle(LyricaStyle.ink.opacity(0.8))
                     .fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 0)
@@ -186,7 +202,7 @@ struct ReaderView: View {
                 }
                 .padding(.vertical, 7).padding(.horizontal, 12)
                 .frame(minHeight: 44)
-                .background(selected ? LyricaStyle.accent.opacity(0.12) : .clear, in: RoundedRectangle(cornerRadius: LyricaStyle.rowRadius, style: .continuous))
+                .background(selected ? color.band.opacity(0.5) : .clear, in: RoundedRectangle(cornerRadius: LyricaStyle.rowRadius, style: .continuous))
                 .sensoryFeedback(.selection, trigger: selected) { _, isSelected in isSelected }
                 .contentShape(Rectangle())
                 // A tap highlights the pair; a long press still selects text for Copy, Look Up and Translate.
@@ -254,9 +270,10 @@ struct ReaderView: View {
                 ForEach(languages.including(model.targetLanguage)) { Text($0.name).tag($0.id) }
             }
         } label: {
-            (Text(source.map { "\($0) → " } ?? "Translate into ").foregroundStyle(LyricaStyle.secondary)
-                + Text(target).fontWeight(.semibold).foregroundStyle(LyricaStyle.accent)
-                + Text(" \(Image(systemName: "chevron.down"))").font(.caption.weight(.semibold)).foregroundStyle(LyricaStyle.accent))
+            (Text(source.map { "\($0) → " } ?? "Translate into ")
+                + Text(target).fontWeight(.bold).underline()
+                + Text(" \(Image(systemName: "chevron.down"))").font(.caption.weight(.semibold)))
+                .foregroundStyle(LyricaStyle.ink)
                 .multilineTextAlignment(.leading)
                 .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                 .contentShape(Rectangle())

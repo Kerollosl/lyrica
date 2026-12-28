@@ -1,5 +1,19 @@
 # Lyrica UI audit
 
+## A record on · 28 December 2026
+
+The last pass made the app simple but plain, and a made-up example song greeted people looking for real ones.
+
+| Before | Now |
+| --- | --- |
+| White page, blue accent, system font | Strong colour at the top of each page, a heavy friendly typeface, plain paper for reading |
+| A fictional example on the first visit | A record whose label shows the reading language, turns over when it changes, and can be spun |
+| Every song page looked the same | Each takes its colour from its cover, shown as a sleeve with the record part-way out |
+| A generic spinner | The record turns |
+| Missing artwork was a grey box | A drawn record label in the song’s own colour |
+
+**Verification:** web unit tests and all browser suites pass locally, and the web screens were reviewed by eye at 390, 768, 1280 and 1440px in light and dark. The iPhone screens are compiled and tested in CI, but have not been reviewed by eye or on a device.
+
 ## Second simplification · 28 December 2026
 
 The first pass cleaned each screen but kept the structure, so a newcomer still had to understand the app before using it. This pass changes the structure.

@@ -128,7 +128,7 @@ enum SongMatching {
             if comparable {
                 let covered = tokens.filter { name.contains($0) || artistWords.contains($0) }.count
                 points += 30 * Double(covered) / Double(tokens.count)
-            } else { points += 48 }
+            } else { points += latinQuery ? 30 : 48 }
             // The whole search reads as "title" or "title artist".
             if name.allSatisfy(tokens.contains) {
                 if rest.isEmpty { points += 15 } else if rest.allSatisfy(artistWords.contains) { points += 30 }

@@ -62,7 +62,7 @@ def test_reading_and_storage(browser):
     # A favorite is one tap. It never opens a dialog, and never stores lyrics by itself.
     page.get_by_role("button", name="Favorite", exact=True).click()
     expect(page.locator("dialog")).not_to_be_visible()
-    stored = "import('./store.mjs').then(db => db.getSong('lyrica-original-demo')).then(r => Boolean(r.document))"
+    stored = "import('./store.mjs').then(db => db.getSong('900001')).then(r => Boolean(r.document))"
     assert page.evaluate(stored) is False
     navigate(page, "home")
     expect(page.locator('[data-action="open-library"]', has_text=DEMO_TITLE)).to_be_visible()
@@ -71,10 +71,9 @@ def test_reading_and_storage(browser):
     page.wait_for_load_state("networkidle")
     expect(page.locator('[data-action="open-library"]', has_text=DEMO_TITLE)).to_be_visible()
 
-    # Opt in explicitly, then read the demo to persist its permitted text.
+    # With Read offline on, reading the same song keeps its text.
     allow_offline(page)
-    page.locator('[data-action="open-library"]').first.click()
-    expect(page.get_by_text(DEMO_FIRST_TRANSLATION, exact=True)).to_be_visible()
+    open_demo(page)
     assert page.evaluate(stored) is True
 
     # Search and LRCLIB requests use original fixture material.
@@ -133,7 +132,8 @@ def test_reading_and_storage(browser):
     page.get_by_role("button", name="Delete all", exact=True).click()
     navigate(page, "home")
     expect(page.locator('[data-action="open-library"]')).to_have_count(0)
-    expect(page.get_by_role("button", name="Open example")).to_be_visible()
+    expect(page.locator(".record")).to_be_visible()
+    expect(page.get_by_role("heading", name="Your songs")).to_have_count(0)
     assert not errors, errors
     context.close()
     print("PASS reading/storage: keyboard access, disclosure controls, alignment, RTL, cached language switching, opt-in, persistence, mocked search/lyrics, manual validation, invalidation, cache clearing and deletion")
@@ -488,6 +488,10 @@ def test_reader_refinement(browser):
     print("PASS reader refinement: shared column geometry, exact-row keyboard focus, protected drafts, single save, validation focus, original-edit reset and unobscured mobile focus")
 
 
+# The browser bar continues the colour at the top of the home page, or plain paper in Settings.
+LIGHT, DARK = "rgb(255, 255, 255)", "rgb(21, 16, 18)"
+
+
 def test_theme_and_cache_target(browser):
     context = browser.new_context(viewport={"width": 390, "height": 844}, service_workers="block", color_scheme="light")
     page = context.new_page()
@@ -495,14 +499,14 @@ def test_theme_and_cache_target(browser):
     navigate(page, "settings")
     page.locator("#theme").select_option("system")
     page.emulate_media(color_scheme="dark")
-    expect(page.locator('meta[name="theme-color"]')).to_have_attribute("content", "#0b0b0d")
+    expect(page.locator('meta[name="theme-color"]')).to_have_attribute("content", DARK)
     page.emulate_media(color_scheme="light")
-    expect(page.locator('meta[name="theme-color"]')).to_have_attribute("content", "#ffffff")
+    expect(page.locator('meta[name="theme-color"]')).to_have_attribute("content", LIGHT)
     page.locator("#theme").select_option("dark")
-    expect(page.locator('meta[name="theme-color"]')).to_have_attribute("content", "#0b0b0d")
+    expect(page.locator('meta[name="theme-color"]')).to_have_attribute("content", DARK)
     page.locator("#theme").select_option("light")
     page.emulate_media(color_scheme="dark")
-    expect(page.locator('meta[name="theme-color"]')).to_have_attribute("content", "#ffffff")
+    expect(page.locator('meta[name="theme-color"]')).to_have_attribute("content", LIGHT)
     target = page.locator(".cache-setting")
     bounds = target.bounding_box()
     assert bounds["height"] >= 44, "Offline setting has no full-height touch target"
@@ -522,14 +526,15 @@ def test_offline_shell(browser):
     context.set_offline(True)
     page.reload()
     page.wait_for_load_state("networkidle")
-    expect(page.get_by_role("button", name="Open example")).to_be_visible()
+    expect(page.locator(".record")).to_be_visible()
+    expect(page.get_by_role("heading", name="Your songs")).to_have_count(0)
     open_demo(page)
     context.close()
     print("PASS offline: service-worker shell and authored bilingual demo")
 
 
 # Song routing, study mode, keyboard reading, storage safety, backup and resilience.
-DEMO_ROUTE = "#song/lyrica-original-demo"
+DEMO_ROUTE = "#song/900001"
 
 
 def new_page(browser, **options):
@@ -545,6 +550,8 @@ def new_page(browser, **options):
 def test_routing(browser):
     context, page, errors = new_page(browser, viewport={"width": 1280, "height": 900})
     visit(page)
+    # Refresh reads the lyrics back from this device, so they have to be kept.
+    allow_offline(page)
     open_demo(page)
     assert page.evaluate("location.hash") == DEMO_ROUTE
     # Refresh keeps the song open.
@@ -586,6 +593,7 @@ def test_reading_controls(browser):
     context, page, errors = new_page(browser, viewport={"width": 1280, "height": 900})
     context.grant_permissions(["clipboard-read", "clipboard-write"], origin=BASE_URL)
     visit(page)
+    allow_offline(page)
     open_demo(page)
     rows = page.locator(".lyric-row")
     # One Tab stop for the lyrics; arrow keys move the highlighted line.

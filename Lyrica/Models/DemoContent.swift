@@ -1,12 +1,11 @@
 import Foundation
 import LyricaCore
 
-/// Lyrica's original bilingual example. The lyrics and translations are authored
-/// for the app, so the reader can be tried immediately — including on a simulator,
-/// where Apple Translation is unavailable — without retrieving commercial lyrics.
+/// An original song for tests and for the simulator screenshots CI takes, where Apple
+/// Translation is unavailable. Nothing in the app leads to it.
 enum DemoContent {
-    /// iTunes track IDs are positive, so a negative ID can never collide with a real recording.
-    static let songID = -1
+    /// Apple's IDs are positive and LRCLIB's are small negative numbers, so this is never a real recording.
+    static let songID = Int.min
     static let sourceLanguage = "es"
 
     static let song = Song(

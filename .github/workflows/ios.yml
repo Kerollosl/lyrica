@@ -62,12 +62,25 @@ jobs:
           xcrun simctl ui "$LYRICA_SIMULATOR_ID" appearance dark
           sleep 2
           xcrun simctl io "$LYRICA_SIMULATOR_ID" screenshot Lyrica-search-dark.png
-          # The example reader ships with its own translations, so it needs no network.
+          # The test song ships with its own translations, so it needs no network.
           xcrun simctl terminate "$LYRICA_SIMULATOR_ID" com.kerollosl.lyrica
           xcrun simctl ui "$LYRICA_SIMULATOR_ID" appearance light
           xcrun simctl launch "$LYRICA_SIMULATOR_ID" com.kerollosl.lyrica -LyricaOpenExample
           sleep 4
           xcrun simctl io "$LYRICA_SIMULATOR_ID" screenshot Lyrica-reader.png
+          # Opening a song lists it on the home screen.
+          xcrun simctl terminate "$LYRICA_SIMULATOR_ID" com.kerollosl.lyrica
+          xcrun simctl launch "$LYRICA_SIMULATOR_ID" com.kerollosl.lyrica
+          sleep 4
+          xcrun simctl io "$LYRICA_SIMULATOR_ID" screenshot Lyrica-songs.png
+      - name: Print small copies of the screens
+        # Lets a reviewer who can read logs, but not download artifacts, see the screens.
+        continue-on-error: true
+        run: |
+          for file in Lyrica-*.png; do
+            sips -s format jpeg -s formatOptions 55 -Z 900 "$file" --out small.jpg > /dev/null
+            echo "BEGIN $file"; base64 -i small.jpg | fold -w 2000; echo "END $file"
+          done
       - name: Upload running screen
         uses: actions/upload-artifact@v7
         with:

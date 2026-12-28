@@ -1,0 +1,66 @@
+{
+  "song": {
+    "id": 900001,
+    "title": "Donde empieza el día",
+    "artist": "Lyrica Studio",
+    "album": "Fixture",
+    "duration": 60
+  },
+  "document": {
+    "source": "demo",
+    "language": "es",
+    "text": "Abro la ventana al día\ny la luz me viene a encontrar.\n\nCada calle guarda una historia,\ncada voz, un nuevo lugar.\n\nSi las palabras son un puente,\nhoy lo vamos a cruzar."
+  },
+  "translations": {
+    "es:en": [
+      "I open the window to the day",
+      "and the light comes to find me.",
+      "",
+      "Every street holds a story,",
+      "every voice, a new place.",
+      "",
+      "If words are a bridge,",
+      "today we will cross it."
+    ],
+    "es:fr": [
+      "J’ouvre la fenêtre sur le jour",
+      "et la lumière vient me trouver.",
+      "",
+      "Chaque rue garde une histoire,",
+      "chaque voix, un lieu nouveau.",
+      "",
+      "Si les mots sont un pont,",
+      "aujourd’hui nous le traverserons."
+    ],
+    "es:ar": [
+      "أفتح النافذة للنهار",
+      "فيأتي الضوء ليجدني.",
+      "",
+      "كل شارع يحمل حكاية،",
+      "وكل صوت مكانًا جديدًا.",
+      "",
+      "إن كانت الكلمات جسرًا،",
+      "فسنعبره اليوم."
+    ],
+    "es:it": [
+      "Apro la finestra al giorno",
+      "e la luce viene a cercarmi.",
+      "",
+      "Ogni strada custodisce una storia,",
+      "ogni voce, un luogo nuovo.",
+      "",
+      "Se le parole sono un ponte,",
+      "oggi lo attraverseremo."
+    ],
+    "es:pt": [
+      "Abro a janela para o dia",
+      "e a luz vem me encontrar.",
+      "",
+      "Cada rua guarda uma história,",
+      "cada voz, um novo lugar.",
+      "",
+      "Se as palavras são uma ponte,",
+      "hoje vamos atravessá-la."
+    ]
+  }
+}

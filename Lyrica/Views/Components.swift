@@ -6,6 +6,13 @@ enum LyricaStyle {
     static let accent = Color("AccentColor")
     static let paper = Color(uiColor: .systemBackground)
     static let field = Color(uiColor: .secondarySystemBackground)
+    /// The top of the home screen, and the search field that sits on it.
+    static let hero = Color(uiColor: UIColor { $0.userInterfaceStyle == .dark
+        ? UIColor(red: 0.263, green: 0.063, blue: 0.122, alpha: 1)
+        : UIColor(red: 1, green: 0.816, blue: 0.18, alpha: 1) })
+    static let raised = Color(uiColor: UIColor { $0.userInterfaceStyle == .dark
+        ? UIColor(red: 0.149, green: 0.118, blue: 0.129, alpha: 1)
+        : .white })
     static let ink = Color.primary
     /// The asset keeps secondary text at 5.9:1 (light) and 9:1 (dark); the system secondary label is dimmer.
     static let secondary = Color("SecondaryInk")
@@ -17,13 +24,13 @@ enum LyricaStyle {
     static let snappy = Animation.spring(duration: 0.3, bounce: 0.18)
     static func motion(_ animation: Animation, reduce: Bool) -> Animation? { reduce ? nil : animation }
 
-    /// Soft, continuous corners scale with the thing they round.
-    static func radius(for size: CGFloat) -> CGFloat { min(max(size * 0.2, 10), 22) }
+    /// A record sleeve has nearly square corners.
+    static func radius(for size: CGFloat) -> CGFloat { min(max(size * 0.09, 6), 14) }
     static let rowRadius: CGFloat = 14
 }
 
-/// Filled primary action. The label uses the AccentInk asset (white on the light blue fill, black on the lighter dark-mode
-/// blue) so contrast holds in both appearances; the system's prominent style would put white on the light dark-mode blue.
+/// Filled primary action. The label uses the AccentInk asset (white on the red fill, black on the lighter dark-mode
+/// pink) so contrast holds in both appearances; the system's prominent style would put white on the light pink.
 struct ProminentActionStyle: ButtonStyle {
     @Environment(\.isEnabled) private var isEnabled
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -41,76 +48,27 @@ struct ProminentActionStyle: ButtonStyle {
     }
 }
 
+/// A song's cover. Without artwork it is a record label in the song's own colour.
 struct ArtworkView: View {
-    let url: URL?
+    let song: Song
     var size: CGFloat = 60
-    var demo = false
-
-    init(url: URL?, size: CGFloat = 60, demo: Bool = false) {
-        self.url = url
-        self.size = size
-        self.demo = demo
-    }
-
-    init(song: Song, size: CGFloat = 60) {
-        self.init(url: song.artworkURL, size: size, demo: DemoContent.isDemo(song))
-    }
 
     var body: some View {
-        Group {
-            if demo {
-                DemoArtwork()
+        AsyncImage(url: song.artworkURL) { phase in
+            if let image = phase.image {
+                image.resizable().scaledToFill()
             } else {
-                AsyncImage(url: url) { phase in
-                    if let image = phase.image {
-                        image.resizable().scaledToFill()
-                    } else {
-                        ZStack {
-                            Color(uiColor: .secondarySystemFill)
-                            Image(systemName: "music.note")
-                                .font(.system(size: size * 0.28))
-                                .foregroundStyle(LyricaStyle.secondary)
-                        }
-                    }
+                ZStack {
+                    SongColor(song: song).sleeve
+                    Circle().strokeBorder(VinylDisc.vinyl, lineWidth: size * 0.02).padding(size * 0.26)
+                    Circle().strokeBorder(VinylDisc.vinyl, lineWidth: size * 0.035).padding(size * 0.33)
+                    Circle().fill(VinylDisc.vinyl).frame(width: size * 0.08, height: size * 0.08)
                 }
             }
         }
         .frame(width: size, height: size)
         .clipShape(RoundedRectangle(cornerRadius: LyricaStyle.radius(for: size), style: .continuous))
         .accessibilityHidden(true)
-    }
-}
-
-/// The example's original artwork: a sun over a hill, matching the web companion.
-private struct DemoArtwork: View {
-    var body: some View {
-        GeometryReader { geometry in
-            let side = geometry.size.width
-            ZStack {
-                Color(red: 0.612, green: 0.667, blue: 0.549)
-                Circle()
-                    .fill(Color(red: 0.957, green: 0.843, blue: 0.643))
-                    .frame(width: side * 0.4, height: side * 0.4)
-                    .position(x: side * 0.66, y: side * 0.33)
-                HillShape()
-                    .fill(Color(red: 0.239, green: 0.353, blue: 0.282))
-                    .frame(width: side * 1.4, height: side * 0.65)
-                    .rotationEffect(.degrees(-18))
-                    .position(x: side * 0.58, y: side * 0.815)
-            }
-            .frame(width: side, height: side)
-            .clipped()
-        }
-    }
-}
-
-/// A dome: an elliptical top over a flat base.
-private struct HillShape: Shape {
-    func path(in rect: CGRect) -> Path {
-        var path = Path()
-        path.addEllipse(in: rect)
-        path.addRect(CGRect(x: rect.minX, y: rect.midY, width: rect.width, height: rect.height / 2))
-        return path
     }
 }
 

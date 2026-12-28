@@ -1,5 +1,7 @@
 # UI verification
 
+This page records the **October 2026** review. For the current design see the top of the [UI audit](UI_AUDIT.md); the walkthrough video described here showed the old design and was removed.
+
 Validated on **2026-10-30**. The review preserved the existing service APIs, local storage schemas, opt-in lyric caching, and translation providers. See the [UI audit](UI_AUDIT.md) for the findings and scoring.
 
 ## Current verification
@@ -20,8 +22,7 @@ Validated on **2026-10-30**. The review preserved the existing service APIs, loc
 
 - `docs/web/screenshots/` contains the updated 30-image matrix and capture manifest. Preview images in `docs/web/` are taken from the same app runs.
 - `docs/ios/` retains earlier light/dark Search captures, labeled as a previous revision because the latest CI capture timed out before producing images.
-- `docs/lyrica-walkthrough.mp4` is a **74.7-second, 1280×900 H.264** recording of the phone and desktop app. It has captions, no audio, and only original fictional demo lyrics and included examples. It does not claim to demonstrate a translation-model download.
-- `scripts/record_web_walkthrough.py` records the two viewport sizes with fresh browser sessions. `tests/web/capture.py` reproduces the screenshot matrix.
+- `tests/web/capture.py` reproduces the screenshot matrix.
 
 ## Remaining device checks
 

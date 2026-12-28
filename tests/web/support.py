@@ -1,12 +1,16 @@
 """Shared deterministic Playwright support for the static Lyrica companion."""
 from pathlib import Path
 from playwright.sync_api import expect
+import json
 import os
 import shutil
 
 BASE_URL = os.environ.get("LYRICA_BASE_URL", "http://127.0.0.1:4173").rstrip("/")
 DEMO_TITLE = "Donde empieza el día"
 DEMO_FIRST_TRANSLATION = "I open the window to the day"
+# An original song by Lyrica with its translations. The app itself ships no example.
+DEMO = json.loads((Path(__file__).parent / "fixture-song.json").read_text())
+DEMO_ID = str(DEMO["song"]["id"])
 
 
 def launch(playwright):
@@ -91,7 +95,16 @@ def set_theme(page, theme):
 
 
 def open_demo(page):
-    page.get_by_role("button", name="Open example").click()
+    """Open the fixture song from Your songs, as if it had been read and translated before."""
+    page.evaluate("""async (demo) => {
+      const db = await import("./store.mjs");
+      const saved = await db.getSong(demo.song.id);
+      await db.putSong({ favorite: false, viewed: Date.now(), ...saved, ...demo, id: String(demo.song.id) });
+      // The skip link leaves #main in the address, which is not a page, so go home by name.
+      if (location.hash === "#search") window.dispatchEvent(new HashChangeEvent("hashchange"));
+      else location.hash = "#search";
+    }""", DEMO)
+    page.locator('[data-action="open-library"]', has_text=DEMO_TITLE).click()
     page.get_by_text(DEMO_FIRST_TRANSLATION, exact=True).wait_for()
 
 
@@ -104,7 +117,7 @@ def allow_offline(page):
 
 
 def save_permitted_demo(page):
-    """Populate saved songs through the real UI, using only the app's original demo."""
+    """Populate saved songs through the real UI, using only the authored fixture song."""
     allow_offline(page)
     open_demo(page)
     favorite = page.get_by_role("button", name="Favorite", exact=True)

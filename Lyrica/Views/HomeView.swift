@@ -21,22 +21,27 @@ struct HomeView: View {
         List {
             Group {
                 headline
-                searchField
-                if trimmedQuery.isEmpty {
-                    if songs.isEmpty { sample } else { yourSongs }
-                } else {
-                    searchResults
-                }
+                searchField.padding(.bottom, trimmedQuery.isEmpty ? 6 : 14)
+                if trimmedQuery.isEmpty { record }
             }
             .listRowSeparator(.hidden)
-            .listRowBackground(Color.clear)
+            .listRowBackground(LyricaStyle.hero)
+            .listRowInsets(EdgeInsets(top: 6, leading: 20, bottom: 0, trailing: 20))
+            Group {
+                if !trimmedQuery.isEmpty { searchResults } else if !songs.isEmpty { yourSongs }
+            }
+            .listRowSeparator(.hidden)
+            .listRowBackground(LyricaStyle.paper)
             .listRowInsets(EdgeInsets(top: 6, leading: 20, bottom: 6, trailing: 20))
         }
         .listStyle(.plain)
+        .scrollContentBackground(.hidden)
         .scrollDismissesKeyboard(.immediately)
-        .background(LyricaStyle.paper)
+        .background { backdrop }
         .navigationTitle("Lyrica")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbarBackground(LyricaStyle.hero, for: .navigationBar)
+        .toolbarBackground(.visible, for: .navigationBar)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 NavigationLink { SettingsView() } label: {
@@ -60,6 +65,41 @@ struct HomeView: View {
         .storageAlert($storageError)
     }
 
+    /// The hero's colour also fills the space shown when the list is pulled down, and the whole first visit.
+    private var backdrop: some View {
+        VStack(spacing: 0) {
+            LyricaStyle.hero.frame(height: isFirstVisit ? nil : 240)
+            if !isFirstVisit { LyricaStyle.paper }
+        }
+        .ignoresSafeArea()
+    }
+
+    private var isFirstVisit: Bool { songs.isEmpty && trimmedQuery.isEmpty }
+
+    /// With songs to list, the record rises over their edge like a sun; on a first visit it has the screen.
+    private var record: some View {
+        Color.clear
+            .aspectRatio(songs.isEmpty ? 1 : 1.55, contentMode: .fit)
+            .overlay {
+                GeometryReader { geometry in
+                    RecordView(name: labelName)
+                        .frame(width: geometry.size.width, height: geometry.size.width)
+                }
+            }
+            .clipped()
+            .frame(maxWidth: songs.isEmpty ? 480 : 340)
+            .frame(maxWidth: .infinity)
+            .padding(.top, songs.isEmpty ? 24 : 10)
+    }
+
+    /// The record's label names the language in that language: Español, العربية.
+    private var labelName: String {
+        let id = settings.defaultLanguage
+        let locale = Locale(identifier: id)
+        guard let name = locale.localizedString(forLanguageCode: id) else { return ReaderLanguage(id: id).name }
+        return name.capitalized(with: locale)
+    }
+
     // MARK: Language and search
 
     /// The headline is the setting: tapping the sentence changes the language every song opens in.
@@ -70,10 +110,11 @@ struct HomeView: View {
                 ForEach(languages.including(settings.defaultLanguage)) { Text($0.name).tag($0.id) }
             }
         } label: {
-            (Text("Read songs in ").foregroundStyle(LyricaStyle.ink)
-                + Text(ReaderLanguage(id: settings.defaultLanguage).name).foregroundStyle(LyricaStyle.accent)
-                + Text(" \(Image(systemName: "chevron.down"))").font(.headline).foregroundStyle(LyricaStyle.accent))
-                .font(.largeTitle.bold())
+            (Text("Read songs in ")
+                + Text(ReaderLanguage(id: settings.defaultLanguage).name).underline()
+                + Text(" \(Image(systemName: "chevron.down"))").font(.headline))
+                .foregroundStyle(LyricaStyle.ink)
+                .font(.system(.largeTitle, design: .rounded, weight: .heavy))
                 .multilineTextAlignment(.leading)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .contentShape(Rectangle())
@@ -85,13 +126,13 @@ struct HomeView: View {
     private var searchField: some View {
         HStack(spacing: 10) {
             Image(systemName: "magnifyingglass").foregroundStyle(LyricaStyle.secondary).accessibilityHidden(true)
-            TextField("Song or artist", text: $model.query)
+            TextField("Song, artist or Apple link", text: $model.query)
                 .font(.title3)
                 .focused($isSearching)
                 .submitLabel(.search)
                 .autocorrectionDisabled()
                 .onSubmit { submittedQuery = trimmedQuery }
-                .accessibilityLabel("Search for a song or artist")
+                .accessibilityLabel("Search for a song, an artist, or an Apple Music link")
             if !model.query.isEmpty {
                 Button { model.query = ""; isSearching = true } label: {
                     Image(systemName: "xmark.circle.fill").foregroundStyle(LyricaStyle.secondary)
@@ -103,41 +144,12 @@ struct HomeView: View {
         }
         .padding(.leading, 18).padding(.trailing, model.query.isEmpty ? 18 : 6)
         .frame(minHeight: 54)
-        .background(LyricaStyle.field, in: Capsule())
+        .background(LyricaStyle.raised, in: Capsule())
         .contentShape(Capsule())
         .onTapGesture { isSearching = true }
     }
 
     // MARK: Songs
-
-    /// First visit: two real lines and their meaning say what the app does.
-    private var sample: some View {
-        let language = DemoContent.translations[settings.defaultLanguage] == nil ? "en" : settings.defaultLanguage
-        let original = DemoContent.document.lines
-        let translated = DemoContent.translations[language] ?? []
-        return Button { opened = DemoContent.song } label: {
-            VStack(alignment: .leading, spacing: 14) {
-                ForEach(0..<2, id: \.self) { index in
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(original[index]).font(.title3.weight(.semibold)).foregroundStyle(LyricaStyle.ink)
-                        if translated.indices.contains(index) {
-                            Text(translated[index]).font(.title3).foregroundStyle(LyricaStyle.secondary)
-                        }
-                    }
-                }
-                Label("Open this example", systemImage: "arrow.right")
-                    .labelStyle(TrailingIconLabelStyle())
-                    .font(.body.weight(.semibold)).foregroundStyle(LyricaStyle.accent)
-                    .frame(minHeight: 44)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .padding(.top, 20)
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isButton)
-    }
 
     @ViewBuilder
     private var yourSongs: some View {
@@ -203,7 +215,7 @@ struct HomeView: View {
     }
 
     private func heading(_ title: String) -> some View {
-        Text(title).font(.title3.bold()).foregroundStyle(LyricaStyle.ink)
+        Text(title).font(.title2.weight(.heavy)).foregroundStyle(LyricaStyle.ink)
             .padding(.top, 16)
             .accessibilityAddTraits(.isHeader)
     }
@@ -236,11 +248,5 @@ struct HomeView: View {
     private func remove(_ record: StoredSong) {
         do { try LibraryStore(context: context).remove(record) }
         catch { storageError = error.localizedDescription }
-    }
-}
-
-private struct TrailingIconLabelStyle: LabelStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        HStack(spacing: 8) { configuration.title; configuration.icon }
     }
 }

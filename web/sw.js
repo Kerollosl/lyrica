@@ -1,4 +1,4 @@
-const CACHE = "lyrica-shell-v13";
+const CACHE = "lyrica-shell-v14";
 const RUNTIME = "lyrica-translation-runtime-v1";
 const SHELL = [
   "./",
@@ -11,6 +11,9 @@ const SHELL = [
   "./services.mjs",
   "./store.mjs",
   "./search.mjs",
+  "./record.mjs",
+  "./vendor/three/three.mjs",
+  "./fonts/rubik-latin.woff2",
   "./translation.mjs",
   "./translation-models.mjs",
   "./translation-worker.mjs",

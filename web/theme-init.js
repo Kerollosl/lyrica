@@ -4,11 +4,11 @@ try {
   const theme = localStorage.getItem("lyrica-theme");
   if (theme === "light" || theme === "dark")
     document.documentElement.dataset.theme = theme;
-  // Match the browser bar to the canvas (#ffffff / #0b0b0d) before first paint; app.mjs keeps it in sync.
+  // Match the browser bar to the home screen's colour before first paint; app.mjs keeps it in sync.
   const dark = theme
     ? theme === "dark"
     : matchMedia("(prefers-color-scheme: dark)").matches;
   document.querySelector('meta[name="theme-color"]').content = dark
-    ? "#0b0b0d"
-    : "#ffffff";
+    ? "#43101f"
+    : "#ffd02e";
 } catch {}
