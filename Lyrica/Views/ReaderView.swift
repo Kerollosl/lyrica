@@ -46,6 +46,7 @@ struct ReaderView: View {
             }
             .background(LyricaStyle.paper)
         }
+        .tint(LyricaStyle.accent)
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(color.band, for: .navigationBar)
         .toolbarBackground(.visible, for: .navigationBar)
@@ -368,6 +369,7 @@ struct ManualLyricsView: View {
                     Text("Paste lyrics you’re permitted to use. Keep a line break between each lyric and a blank line between verses. They’re saved only if Read offline is on.")
                 }
             }
+            .tint(LyricaStyle.accent)
             .navigationTitle("Paste lyrics").navigationBarTitleDisplayMode(.inline)
             .interactiveDismissDisabled(hasChanges)
             .toolbar {

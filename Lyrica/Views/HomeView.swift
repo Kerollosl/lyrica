@@ -38,6 +38,7 @@ struct HomeView: View {
         .scrollContentBackground(.hidden)
         .scrollDismissesKeyboard(.immediately)
         .background { backdrop }
+        .tint(LyricaStyle.accent)
         .navigationTitle("Lyrica")
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(LyricaStyle.hero, for: .navigationBar)
@@ -79,14 +80,17 @@ struct HomeView: View {
     /// With songs to list, the record rises over their edge like a sun; on a first visit it has the screen.
     private var record: some View {
         Color.clear
-            .aspectRatio(songs.isEmpty ? 1 : 1.55, contentMode: .fit)
+            .aspectRatio(songs.isEmpty ? 1 / 1.25 : 1.55, contentMode: .fit)
             .overlay {
                 GeometryReader { geometry in
+                    // Alone, it is wider than the phone and runs off both sides.
+                    let size = geometry.size.width * (songs.isEmpty ? 1.25 : 1)
                     RecordView(name: labelName)
-                        .frame(width: geometry.size.width, height: geometry.size.width)
+                        .frame(width: size, height: size)
+                        .offset(x: (geometry.size.width - size) / 2)
                 }
             }
-            .clipped()
+            .clipShape(Rectangle().inset(by: songs.isEmpty ? -200 : 0))
             .frame(maxWidth: songs.isEmpty ? 480 : 340)
             .frame(maxWidth: .infinity)
             .padding(.top, songs.isEmpty ? 24 : 10)
@@ -110,7 +114,7 @@ struct HomeView: View {
                 ForEach(languages.including(settings.defaultLanguage)) { Text($0.name).tag($0.id) }
             }
         } label: {
-            (Text("Read songs in ")
+            (Text("Read songs in\n")
                 + Text(ReaderLanguage(id: settings.defaultLanguage).name).underline()
                 + Text(" \(Image(systemName: "chevron.down"))").font(.headline))
                 .foregroundStyle(LyricaStyle.ink)
@@ -126,7 +130,7 @@ struct HomeView: View {
     private var searchField: some View {
         HStack(spacing: 10) {
             Image(systemName: "magnifyingglass").foregroundStyle(LyricaStyle.secondary).accessibilityHidden(true)
-            TextField("Song, artist or Apple link", text: $model.query)
+            TextField("Song, artist or Apple link", text: $model.query, prompt: Text("Song, artist or Apple link").foregroundStyle(LyricaStyle.secondary))
                 .font(.title3)
                 .focused($isSearching)
                 .submitLabel(.search)

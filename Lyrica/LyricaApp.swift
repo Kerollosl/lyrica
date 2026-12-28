@@ -32,5 +32,7 @@ struct RootView: View {
     var body: some View {
         NavigationStack { HomeView() }
             .fontDesign(.rounded)
+            // Bars sit on strong colour, so their buttons are ink. Each page sets the accent for its own content.
+            .tint(LyricaStyle.ink)
     }
 }
